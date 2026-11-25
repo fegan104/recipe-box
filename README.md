@@ -15,25 +15,35 @@ This is a Kotlin Multiplatform project targeting Android, Web, Server.
 
 * [/server](./server/src/main/kotlin) is for the Ktor server application.
 
+### Server API (Phase 1)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/auth/register` | none (invite token in body) | Create an account; returns a session token |
+| `POST` | `/auth/login` | HTTP Basic | Trade username + password for a session token |
+| `POST` | `/auth/logout` | Bearer | Revoke the current session |
+| `GET` | `/me` | Bearer | The signed-in user |
+| `GET` | `/health` | none | Liveness check |
+
+Tables are created on startup by Exposed (`SchemaUtils.create`). That never alters existing columns,
+so column changes need a migration once there's real data.
+
 ### Running the apps
 
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
 
 - Android app: `./gradlew :app:androidApp:assembleDebug`
-- Server: `./gradlew :server:run`
-- Web app:
-  - Wasm target (faster, modern browsers): `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`
-  - JS target (slower, supports older browsers): `./gradlew :app:webApp:jsBrowserDevelopmentRun`
+- Server: copy `.env.example` to `.env`, set `DATABASE_URL` to the JDBC connection string of a Neon dev branch, then run `ApplicationKt.main` from the IDE or `./gradlew :server:run`.
+  On first start with an empty database the server logs a one-time invite token; use it to register the first account.
+- Web app (Kotlin/Wasm, current browsers only): `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`
 
 ### Running tests
 
 Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 - Android tests: `./gradlew :app:shared:testAndroidHostTest`
-- Server tests: `./gradlew :server:test`
-- Web tests:
-  - Wasm target: `./gradlew :app:shared:wasmJsTest`
-  - JS target: `./gradlew :app:shared:jsTest`
+- Server tests: `./gradlew :server:test` (runs a real embedded Postgres, no Docker or database setup needed)
+- Web tests: `./gradlew :app:shared:wasmJsTest`
 
 ---
 

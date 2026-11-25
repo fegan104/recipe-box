@@ -1,0 +1,83 @@
+package com.frankegan.recipe_box.db
+
+import com.frankegan.recipe_box.model.Ingredient
+import com.frankegan.recipe_box.model.Step
+import kotlinx.serialization.json.Json
+import org.jetbrains.exposed.v1.core.ReferenceOption
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.dao.id.java.UUIDTable
+import org.jetbrains.exposed.v1.javatime.timestamp
+import org.jetbrains.exposed.v1.json.jsonb
+
+private val dbJson = Json { ignoreUnknownKeys = true }
+
+object Users : UUIDTable("users") {
+    /** Stored lowercase; unique. */
+    val username = varchar("username", 32).uniqueIndex()
+    val displayName = varchar("display_name", 64)
+    val createdAt = timestamp("created_at")
+}
+
+/** Password login. Passkeys will get their own table next to this one. */
+object PasswordCredentials : Table("password_credentials") {
+    val userId = reference("user_id", Users, onDelete = ReferenceOption.CASCADE)
+    val passwordHash = varchar("password_hash", 100)
+    val updatedAt = timestamp("updated_at")
+    override val primaryKey = PrimaryKey(userId)
+}
+
+object Sessions : Table("sessions") {
+    /** SHA-256 of the bearer token; the raw token is never stored. */
+    val tokenHash = varchar("token_hash", 64)
+    val userId = reference("user_id", Users, onDelete = ReferenceOption.CASCADE)
+    val createdAt = timestamp("created_at")
+    val expiresAt = timestamp("expires_at")
+    override val primaryKey = PrimaryKey(tokenHash)
+}
+
+object RecipeBoxes : UUIDTable("recipe_boxes") {
+    val name = varchar("name", 100)
+    val ownerId = reference("owner_id", Users, onDelete = ReferenceOption.CASCADE)
+    val createdAt = timestamp("created_at")
+}
+
+object BoxMembers : Table("box_members") {
+    val boxId = reference("box_id", RecipeBoxes, onDelete = ReferenceOption.CASCADE)
+    val userId = reference("user_id", Users, onDelete = ReferenceOption.CASCADE)
+    val joinedAt = timestamp("joined_at")
+    override val primaryKey = PrimaryKey(boxId, userId)
+}
+
+/**
+ * Invite links. Signup requires one. An invite with a [boxId] also adds the
+ * new user to that box.
+ */
+object Invites : Table("invites") {
+    val token = varchar("token", 64)
+    val createdBy = reference("created_by", Users, onDelete = ReferenceOption.CASCADE).nullable()
+    val boxId = reference("box_id", RecipeBoxes, onDelete = ReferenceOption.CASCADE).nullable()
+    val createdAt = timestamp("created_at")
+    val expiresAt = timestamp("expires_at")
+    val usedBy = reference("used_by", Users, onDelete = ReferenceOption.SET_NULL).nullable()
+    val usedAt = timestamp("used_at").nullable()
+    override val primaryKey = PrimaryKey(token)
+}
+
+object Recipes : UUIDTable("recipes") {
+    val boxId = reference("box_id", RecipeBoxes, onDelete = ReferenceOption.CASCADE).index()
+    val title = varchar("title", 200)
+    val description = text("description").nullable()
+    val servings = integer("servings")
+    val prepMinutes = integer("prep_minutes").nullable()
+    val cookMinutes = integer("cook_minutes").nullable()
+    val sourceUrl = text("source_url").nullable()
+    val ingredients = jsonb<List<Ingredient>>("ingredients", dbJson)
+    val steps = jsonb<List<Step>>("steps", dbJson)
+    /** Set when a recipe was copied from another box; not a foreign key, so the original can be deleted. */
+    val copiedFromRecipeId = uuid("copied_from_recipe_id").nullable()
+    val createdBy = reference("created_by", Users, onDelete = ReferenceOption.SET_NULL).nullable()
+    val createdAt = timestamp("created_at")
+    val updatedAt = timestamp("updated_at")
+}
+
+val allTables = arrayOf(Users, PasswordCredentials, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes)
