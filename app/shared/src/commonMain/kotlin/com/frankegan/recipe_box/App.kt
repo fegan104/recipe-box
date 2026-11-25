@@ -89,7 +89,7 @@ fun App(serverUrl: String, sessionStore: SessionStore) {
             is Screen.Box -> BoxScreen(
                 api = app.api,
                 box = screen.box,
-                isOwner = screen.box.ownerId == session.user.id,
+                myId = session.user.id,
                 onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
                 onNewRecipe = { app.open(Screen.EditRecipe(screen.box.id, recipe = null)) },
                 onRenamed = { app.replace(Screen.Box(it)) },

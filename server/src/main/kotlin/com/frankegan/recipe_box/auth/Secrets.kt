@@ -38,3 +38,18 @@ object Tokens {
             .digest(token.toByteArray())
             .joinToString("") { "%02x".format(it) }
 }
+
+/** Short codes people can read aloud or type on a phone, like "K7MQ-4XPR". */
+object InviteCodes {
+    // No 0/O or 1/I, so codes can't be misread.
+    private const val ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    private val random = SecureRandom()
+
+    /** A new code in its stored form, e.g. "K7MQ4XPR". */
+    fun generate(): String = (1..8).map { ALPHABET[random.nextInt(ALPHABET.length)] }.joinToString("")
+
+    /** Accepts any case, with or without the dash or spaces. */
+    fun normalize(input: String): String = input.uppercase().filter { it.isLetterOrDigit() }
+
+    fun display(code: String): String = code.chunked(4).joinToString("-")
+}

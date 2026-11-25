@@ -113,12 +113,19 @@ fun OverflowMenu(vararg items: Pair<String, () -> Unit>) {
 
 /** Asks for a single line of text, e.g. a box name. */
 @Composable
-fun TextDialog(title: String, initial: String, confirm: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+fun TextDialog(
+    title: String,
+    initial: String,
+    confirm: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+    label: String? = null,
+) {
     var text by rememberSaveable { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(text, { text = it }, singleLine = true) },
+        text = { OutlinedTextField(text, { text = it }, singleLine = true, label = label?.let { { Text(it) } }) },
         confirmButton = { TextButton(onClick = { onConfirm(text) }, enabled = text.isNotBlank()) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )

@@ -49,17 +49,17 @@ object BoxMembers : Table("box_members") {
 }
 
 /**
- * Invite links. Signup requires one. An invite with a [boxId] also adds the
- * new user to that box.
+ * Invite codes. A code adds whoever uses it to [boxId], and anyone can use it
+ * until it expires. The one code without a box is the first-run invite, which
+ * only works while there are no users.
  */
 object Invites : Table("invites") {
+    /** Normalized code: uppercase letters and digits, no dash. */
     val token = varchar("token", 64)
     val createdBy = reference("created_by", Users, onDelete = ReferenceOption.CASCADE).nullable()
     val boxId = reference("box_id", RecipeBoxes, onDelete = ReferenceOption.CASCADE).nullable()
     val createdAt = timestamp("created_at")
     val expiresAt = timestamp("expires_at")
-    val usedBy = reference("used_by", Users, onDelete = ReferenceOption.SET_NULL).nullable()
-    val usedAt = timestamp("used_at").nullable()
     override val primaryKey = PrimaryKey(token)
 }
 

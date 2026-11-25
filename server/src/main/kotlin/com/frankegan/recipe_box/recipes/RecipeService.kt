@@ -5,6 +5,7 @@ import com.frankegan.recipe_box.db.BoxMembers
 import com.frankegan.recipe_box.db.RecipeBoxes
 import com.frankegan.recipe_box.db.Recipes
 import com.frankegan.recipe_box.db.query
+import com.frankegan.recipe_box.db.requireMember
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
@@ -115,14 +116,6 @@ class RecipeService(private val db: Database, private val clock: Clock = Clock.s
         }
         return Recipes.selectAll().where { Recipes.id eq id }.single().toRecipe()
     }
-
-    /** Returns the box, or 404 if it doesn't exist or the user isn't a member (we don't reveal which). */
-    private fun JdbcTransaction.requireMember(userId: UUID, boxId: UUID): ResultRow =
-        (RecipeBoxes innerJoin BoxMembers)
-            .selectAll()
-            .where { (RecipeBoxes.id eq boxId) and (BoxMembers.userId eq userId) }
-            .singleOrNull()
-            ?: throw ApiException(HttpStatusCode.NotFound, "Box not found.")
 
     private fun JdbcTransaction.requireRecipe(userId: UUID, recipeId: UUID): ResultRow =
         Recipes.join(BoxMembers, JoinType.INNER, Recipes.boxId, BoxMembers.boxId)

@@ -3,11 +3,14 @@ package com.frankegan.recipe_box.data
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.BoxRequest
 import com.frankegan.recipe_box.model.CopyRecipeRequest
+import com.frankegan.recipe_box.model.Invite
+import com.frankegan.recipe_box.model.JoinRequest
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
 import com.frankegan.recipe_box.model.RegisterRequest
 import com.frankegan.recipe_box.model.SessionResponse
+import com.frankegan.recipe_box.model.User
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -55,6 +58,12 @@ class RecipeBoxApi(
     suspend fun createBox(name: String): RecipeBox = send { post("boxes") { setBody(BoxRequest(name)) } }
     suspend fun renameBox(boxId: String, name: String): RecipeBox = send { put("boxes/$boxId") { setBody(BoxRequest(name)) } }
     suspend fun deleteBox(boxId: String): Unit = send { delete("boxes/$boxId") }
+
+    suspend fun createInvite(boxId: String): Invite = send { post("boxes/$boxId/invites") }
+    suspend fun join(code: String): RecipeBox = send { post("invites/join") { setBody(JoinRequest(code)) } }
+    suspend fun members(boxId: String): List<User> = send { get("boxes/$boxId/members") }
+    /** Removes someone from a box; pass your own id to leave it. */
+    suspend fun removeMember(boxId: String, userId: String): Unit = send { delete("boxes/$boxId/members/$userId") }
 
     suspend fun recipes(boxId: String): List<Recipe> = send { get("boxes/$boxId/recipes") }
     suspend fun recipe(recipeId: String): Recipe = send { get("recipes/$recipeId") }

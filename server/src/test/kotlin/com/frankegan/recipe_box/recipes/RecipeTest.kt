@@ -2,30 +2,22 @@ package com.frankegan.recipe_box.recipes
 
 import com.frankegan.recipe_box.TestDatabase
 import com.frankegan.recipe_box.db.BoxMembers
-import com.frankegan.recipe_box.db.Invites
 import com.frankegan.recipe_box.model.BoxRequest
 import com.frankegan.recipe_box.model.CopyRecipeRequest
 import com.frankegan.recipe_box.model.Ingredient
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
-import com.frankegan.recipe_box.model.RegisterRequest
-import com.frankegan.recipe_box.model.SessionResponse
 import com.frankegan.recipe_box.module
+import com.frankegan.recipe_box.signUp
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.defaultRequest
-import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
-import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.contentType
-import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -56,31 +48,7 @@ class RecipeTest {
         testApplication {
             application { module(db) }
             startApplication()
-            block(Users(db, signUp(db, "alex"), signUp(db, "sam")))
-        }
-    }
-
-    /** Registers a user through the API and returns a client that sends their token. */
-    private suspend fun ApplicationTestBuilder.signUp(db: Database, username: String): HttpClient {
-        val invite = UUID.randomUUID().toString()
-        transaction(db) {
-            Invites.insert {
-                it[token] = invite
-                it[createdAt] = Instant.now()
-                it[expiresAt] = Instant.now().plusSeconds(60)
-            }
-        }
-        val anonymous = createClient { install(ContentNegotiation) { json() } }
-        val session = anonymous.post("/auth/register") {
-            contentType(ContentType.Application.Json)
-            setBody(RegisterRequest(invite, username, username.replaceFirstChar { it.uppercase() }, "password123"))
-        }.body<SessionResponse>()
-        return createClient {
-            install(ContentNegotiation) { json() }
-            defaultRequest {
-                bearerAuth(session.token)
-                contentType(ContentType.Application.Json)
-            }
+            block(Users(db, signUp(db, "alex").client, signUp(db, "sam").client))
         }
     }
 

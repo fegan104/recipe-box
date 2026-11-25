@@ -35,12 +35,13 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSi
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var creating by rememberSaveable { mutableStateOf(false) }
+    var joining by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Recipe boxes") },
-                actions = { OverflowMenu("Sign out ${user.displayName}" to onSignOut) },
+                actions = { OverflowMenu("Join a box" to { joining = true }, "Sign out ${user.displayName}" to onSignOut) },
             )
         },
         floatingActionButton = {
@@ -66,6 +67,19 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSi
         }
     }
 
+    if (joining) {
+        TextDialog(
+            title = "Join a box",
+            label = "Invite code",
+            initial = "",
+            confirm = "Join",
+            onConfirm = { code ->
+                joining = false
+                scope.attempt(snackbar) { onOpen(api.join(code)) }
+            },
+            onDismiss = { joining = false },
+        )
+    }
     if (creating) {
         TextDialog(
             title = "New recipe box",

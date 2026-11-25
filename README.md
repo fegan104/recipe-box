@@ -19,7 +19,7 @@ This is a Kotlin Multiplatform project targeting Android, Web, Server.
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/auth/register` | none (invite token in body) | Create an account; returns a session token |
+| `POST` | `/auth/register` | none (invite code in body) | Create an account and join the code's box; returns a session token |
 | `POST` | `/auth/login` | HTTP Basic | Trade username + password for a session token |
 | `POST` | `/auth/logout` | Bearer | Revoke the current session |
 | `GET` | `/me` | Bearer | The signed-in user |
@@ -29,6 +29,10 @@ This is a Kotlin Multiplatform project targeting Android, Web, Server.
 | `GET` / `POST` | `/boxes/{id}/recipes` | Bearer | A box's recipes / add one |
 | `GET` / `PUT` / `DELETE` | `/recipes/{id}` | Bearer | Read, edit or delete a recipe |
 | `POST` | `/recipes/{id}/copy` | Bearer | Copy into another of your boxes (`{"boxId": …}`) |
+| `POST` | `/boxes/{id}/invites` | Bearer | Make an invite code for a box (any member; valid 7 days, reusable) |
+| `POST` | `/invites/join` | Bearer | Join a box with a code (`{"code": …}`) |
+| `GET` | `/boxes/{id}/members` | Bearer | Who's in a box |
+| `DELETE` | `/boxes/{id}/members/{userId}` | Bearer | Leave (your own id) or, as owner, remove someone |
 
 Anything in a box you're not a member of answers 404.
 
@@ -41,7 +45,7 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 
 - Android app: `./gradlew :app:androidApp:assembleDebug`. It talks to the server on your Mac at `http://10.0.2.2:8080` (the emulator's name for localhost), so start the server first.
 - Server: copy `.env.example` to `.env`, set `DATABASE_URL` to the JDBC connection string of a Neon dev branch, then run `ApplicationKt.main` from the IDE or `./gradlew :server:run`.
-  On first start with an empty database the server logs a one-time invite token; use it to register the first account.
+  On first start with an empty database the server logs an invite code; use it to register the first account. It stops working once anyone has signed up.
 - Web app (Kotlin/Wasm, current browsers only): `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`
 
 ### Running tests

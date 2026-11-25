@@ -39,7 +39,7 @@ import recipe_box.app.shared.generated.resources.add
 fun BoxScreen(
     api: RecipeBoxApi,
     box: RecipeBox,
-    isOwner: Boolean,
+    myId: String,
     onOpenRecipe: (Recipe) -> Unit,
     onNewRecipe: () -> Unit,
     onRenamed: (RecipeBox) -> Unit,
@@ -48,6 +48,9 @@ fun BoxScreen(
     val recipes = rememberLoadable(box.id) { api.recipes(box.id) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val isOwner = box.ownerId == myId
+    var inviting by rememberSaveable { mutableStateOf(false) }
+    var showingMembers by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
 
@@ -57,8 +60,13 @@ fun BoxScreen(
                 title = { Text(box.name) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    val rename = "Rename" to { renaming = true }
-                    if (isOwner) OverflowMenu(rename, "Delete box" to { deleting = true }) else OverflowMenu(rename)
+                    val items = listOfNotNull(
+                        "Invite people" to { inviting = true },
+                        "People" to { showingMembers = true },
+                        "Rename" to { renaming = true },
+                        if (isOwner) "Delete box" to { deleting = true } else null,
+                    )
+                    OverflowMenu(*items.toTypedArray())
                 },
             )
         },
@@ -90,6 +98,10 @@ fun BoxScreen(
         }
     }
 
+    if (inviting) InviteDialog(api, box, onDismiss = { inviting = false })
+    if (showingMembers) {
+        MembersDialog(api, box, myId, onLeft = { showingMembers = false; onBack() }, onDismiss = { showingMembers = false })
+    }
     if (renaming) {
         TextDialog(
             title = "Rename box",

@@ -7,6 +7,8 @@ import com.frankegan.recipe_box.config.AppConfig
 import com.frankegan.recipe_box.db.DatabaseFactory
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.recipes.RecipeService
+import com.frankegan.recipe_box.recipes.SharingService
+import com.frankegan.recipe_box.recipes.sharingRoutes
 import com.frankegan.recipe_box.recipes.recipeRoutes
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -48,7 +50,7 @@ fun Application.module(db: Database) {
     val auth = AuthService(db)
 
     runBlocking { auth.bootstrapInvite() }?.let { token ->
-        log.warn("No users yet. Register the first account with invite token: $token")
+        log.warn("No users yet. Register the first account with invite code: $token")
     }
 
     install(ContentNegotiation) {
@@ -73,5 +75,6 @@ fun Application.module(db: Database) {
         get("/health") { call.respondText("ok") }
         authRoutes(auth)
         recipeRoutes(RecipeService(db))
+        sharingRoutes(SharingService(db))
     }
 }

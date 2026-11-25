@@ -12,7 +12,7 @@ data class User(
 /** Creates an account from an invite. Signup is invite-only. */
 @Serializable
 data class RegisterRequest(
-    val inviteToken: String,
+    val inviteCode: String,
     val username: String,
     val displayName: String,
     val password: String,

@@ -18,14 +18,12 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
-import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -40,7 +38,7 @@ class AuthService(
     private val db: Database,
     private val clock: Clock = Clock.systemUTC(),
     private val sessionLifetime: Duration = Duration.ofDays(90),
-    private val inviteLifetime: Duration = Duration.ofDays(7),
+    private val inviteLifetime: Duration = Duration.ofDays(1),
 ) {
     private val usernameRegex = Regex("^[a-z0-9._-]{3,32}$")
 
@@ -65,11 +63,11 @@ class AuthService(
         return db.query {
             val now = clock.instant()
             val invite = Invites.selectAll()
-                .where { Invites.token eq request.inviteToken }
-                .forUpdate(ForUpdateOption.ForUpdate)
+                .where { (Invites.token eq InviteCodes.normalize(request.inviteCode)) and (Invites.expiresAt greater now) }
                 .singleOrNull()
-            if (invite == null || invite[Invites.usedAt] != null || invite[Invites.expiresAt] <= now) {
-                throw ApiException(HttpStatusCode.Forbidden, "This invite is invalid, expired or already used.")
+            // The first-run invite has no box and stops working once someone has signed up.
+            if (invite == null || (invite[Invites.boxId] == null && Users.selectAll().any())) {
+                throw ApiException(HttpStatusCode.Forbidden, "That invite code isn't valid or has expired.")
             }
             if (Users.selectAll().where { Users.username eq username }.any()) {
                 throw ApiException(HttpStatusCode.Conflict, "That username is taken.")
@@ -103,11 +101,6 @@ class AuthService(
                     it[BoxMembers.userId] = userId
                     it[joinedAt] = now
                 }
-            }
-
-            Invites.update({ Invites.token eq request.inviteToken }) {
-                it[usedBy] = userId
-                it[usedAt] = now
             }
 
             val user = UserPrincipal(userId.value, username, displayName)
@@ -144,30 +137,21 @@ class AuthService(
     }
 
     /**
-     * Signup is invite-only, so the very first user needs a way in. When there
-     * are no users yet, returns an open invite (creating one if needed) so the
-     * server can log it. Returns null once anyone has signed up.
+     * Signup is invite-only, so the very first user needs a way in. While there
+     * are no users, each start replaces the first-run invite with a fresh code
+     * for the server to log. Returns null once anyone has signed up.
      */
     suspend fun bootstrapInvite(): String? = db.query {
         if (Users.selectAll().any()) return@query null
         val now = clock.instant()
-        Invites.selectAll()
-            .where { Invites.usedAt.isNull() and (Invites.expiresAt greater now) and Invites.boxId.isNull() }
-            .firstOrNull()
-            ?.get(Invites.token)
-            ?: createInvite(createdBy = null, boxId = null, now = now)
-    }
-
-    private fun JdbcTransaction.createInvite(createdBy: UUID?, boxId: UUID?, now: Instant): String {
-        val token = Tokens.random()
+        Invites.deleteWhere { boxId.isNull() }
+        val code = InviteCodes.generate()
         Invites.insert {
-            it[Invites.token] = token
-            it[Invites.createdBy] = createdBy
-            it[Invites.boxId] = boxId
+            it[token] = code
             it[createdAt] = now
             it[expiresAt] = now + inviteLifetime
         }
-        return token
+        InviteCodes.display(code)
     }
 
     private fun JdbcTransaction.createSession(userId: UUID, now: Instant): String {

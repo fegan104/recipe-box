@@ -77,10 +77,14 @@ class AuthTest {
     }
 
     @Test
-    fun inviteCanOnlyBeUsedOnce() = authTest { _, client, invite ->
+    fun firstRunInviteStopsWorkingOnceSomeoneSignsUp() = authTest { _, client, invite ->
         client.register(invite, username = "alex")
-        val second = client.register(invite, username = "sam")
-        assertEquals(HttpStatusCode.Forbidden, second.status)
+        assertEquals(HttpStatusCode.Forbidden, client.register(invite, username = "sam").status)
+    }
+
+    @Test
+    fun inviteCodesIgnoreCaseAndDashes() = authTest { _, client, invite ->
+        assertEquals(HttpStatusCode.Created, client.register(" ${invite.lowercase().replace("-", "")} ").status)
     }
 
     @Test
