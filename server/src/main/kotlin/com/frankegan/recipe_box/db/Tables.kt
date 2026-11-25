@@ -1,11 +1,11 @@
 package com.frankegan.recipe_box.db
 
 import com.frankegan.recipe_box.model.Ingredient
-import com.frankegan.recipe_box.model.Step
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.dao.id.java.UUIDTable
+import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.javatime.timestamp
 import org.jetbrains.exposed.v1.json.jsonb
 
@@ -72,9 +72,9 @@ object Recipes : UUIDTable("recipes") {
     val cookMinutes = integer("cook_minutes").nullable()
     val sourceUrl = text("source_url").nullable()
     val ingredients = jsonb<List<Ingredient>>("ingredients", dbJson)
-    val steps = jsonb<List<Step>>("steps", dbJson)
+    val steps = jsonb<List<String>>("steps", dbJson)
     /** Set when a recipe was copied from another box; not a foreign key, so the original can be deleted. */
-    val copiedFromRecipeId = uuid("copied_from_recipe_id").nullable()
+    val copiedFromRecipeId = javaUUID("copied_from_recipe_id").nullable()
     val createdBy = reference("created_by", Users, onDelete = ReferenceOption.SET_NULL).nullable()
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")

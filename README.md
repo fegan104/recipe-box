@@ -15,7 +15,7 @@ This is a Kotlin Multiplatform project targeting Android, Web, Server.
 
 * [/server](./server/src/main/kotlin) is for the Ktor server application.
 
-### Server API (Phase 1)
+### Server API
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
@@ -24,6 +24,13 @@ This is a Kotlin Multiplatform project targeting Android, Web, Server.
 | `POST` | `/auth/logout` | Bearer | Revoke the current session |
 | `GET` | `/me` | Bearer | The signed-in user |
 | `GET` | `/health` | none | Liveness check |
+| `GET` / `POST` | `/boxes` | Bearer | Your boxes / create one |
+| `PUT` / `DELETE` | `/boxes/{id}` | Bearer | Rename (any member) / delete (owner only) |
+| `GET` / `POST` | `/boxes/{id}/recipes` | Bearer | A box's recipes / add one |
+| `GET` / `PUT` / `DELETE` | `/recipes/{id}` | Bearer | Read, edit or delete a recipe |
+| `POST` | `/recipes/{id}/copy` | Bearer | Copy into another of your boxes (`{"boxId": …}`) |
+
+Anything in a box you're not a member of answers 404.
 
 Tables are created on startup by Exposed (`SchemaUtils.create`). That never alters existing columns,
 so column changes need a migration once there's real data.
@@ -32,7 +39,7 @@ so column changes need a migration once there's real data.
 
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
 
-- Android app: `./gradlew :app:androidApp:assembleDebug`
+- Android app: `./gradlew :app:androidApp:assembleDebug`. It talks to the server on your Mac at `http://10.0.2.2:8080` (the emulator's name for localhost), so start the server first.
 - Server: copy `.env.example` to `.env`, set `DATABASE_URL` to the JDBC connection string of a Neon dev branch, then run `ApplicationKt.main` from the IDE or `./gradlew :server:run`.
   On first start with an empty database the server logs a one-time invite token; use it to register the first account.
 - Web app (Kotlin/Wasm, current browsers only): `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`

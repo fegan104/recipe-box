@@ -1,0 +1,191 @@
+package com.frankegan.recipe_box.recipes
+
+import com.frankegan.recipe_box.ApiException
+import com.frankegan.recipe_box.db.BoxMembers
+import com.frankegan.recipe_box.db.RecipeBoxes
+import com.frankegan.recipe_box.db.Recipes
+import com.frankegan.recipe_box.db.query
+import com.frankegan.recipe_box.model.Recipe
+import com.frankegan.recipe_box.model.RecipeBox
+import com.frankegan.recipe_box.model.RecipeContent
+import io.ktor.http.HttpStatusCode
+import org.jetbrains.exposed.v1.core.JoinType
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.lowerCase
+import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.insertAndGetId
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
+import java.time.Clock
+import java.util.UUID
+
+/** Boxes and their recipes. Every call checks that [userId] is a member of the box involved. */
+class RecipeService(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
+
+    suspend fun boxes(userId: UUID): List<RecipeBox> = db.query {
+        (RecipeBoxes innerJoin BoxMembers)
+            .selectAll()
+            .where { BoxMembers.userId eq userId }
+            .orderBy(RecipeBoxes.name.lowerCase())
+            .map { it.toBox() }
+    }
+
+    suspend fun createBox(userId: UUID, name: String): RecipeBox = db.query {
+        val now = clock.instant()
+        val boxId = RecipeBoxes.insertAndGetId {
+            it[RecipeBoxes.name] = validBoxName(name)
+            it[ownerId] = userId
+            it[createdAt] = now
+        }
+        BoxMembers.insert {
+            it[BoxMembers.boxId] = boxId
+            it[BoxMembers.userId] = userId
+            it[joinedAt] = now
+        }
+        RecipeBox(boxId.value.toString(), validBoxName(name), userId.toString())
+    }
+
+    suspend fun renameBox(userId: UUID, boxId: UUID, name: String): RecipeBox = db.query {
+        requireMember(userId, boxId)
+        RecipeBoxes.update({ RecipeBoxes.id eq boxId }) { it[RecipeBoxes.name] = validBoxName(name) }
+        RecipeBoxes.selectAll().where { RecipeBoxes.id eq boxId }.single().toBox()
+    }
+
+    /** Only the owner can delete a box, so a friend can't wipe out someone's recipes. */
+    suspend fun deleteBox(userId: UUID, boxId: UUID) = db.query {
+        val box = requireMember(userId, boxId)
+        if (box[RecipeBoxes.ownerId].value != userId) {
+            throw ApiException(HttpStatusCode.Forbidden, "Only the box's owner can delete it.")
+        }
+        RecipeBoxes.deleteWhere { id eq boxId }
+    }
+
+    suspend fun recipes(userId: UUID, boxId: UUID): List<Recipe> = db.query {
+        requireMember(userId, boxId)
+        Recipes.selectAll()
+            .where { Recipes.boxId eq boxId }
+            .orderBy(Recipes.title.lowerCase() to SortOrder.ASC)
+            .map { it.toRecipe() }
+    }
+
+    suspend fun recipe(userId: UUID, recipeId: UUID): Recipe = db.query { requireRecipe(userId, recipeId).toRecipe() }
+
+    suspend fun createRecipe(userId: UUID, boxId: UUID, content: RecipeContent): Recipe = db.query {
+        requireMember(userId, boxId)
+        insertRecipe(userId, boxId, content.validated(), copiedFrom = null)
+    }
+
+    suspend fun updateRecipe(userId: UUID, recipeId: UUID, content: RecipeContent): Recipe = db.query {
+        requireRecipe(userId, recipeId)
+        Recipes.update({ Recipes.id eq recipeId }) {
+            it.setContent(content.validated())
+            it[updatedAt] = clock.instant()
+        }
+        Recipes.selectAll().where { Recipes.id eq recipeId }.single().toRecipe()
+    }
+
+    suspend fun deleteRecipe(userId: UUID, recipeId: UUID) = db.query {
+        requireRecipe(userId, recipeId)
+        Recipes.deleteWhere { id eq recipeId }
+    }
+
+    /** Copies a recipe into another box. The copy is independent: editing one never changes the other. */
+    suspend fun copyRecipe(userId: UUID, recipeId: UUID, toBoxId: UUID): Recipe = db.query {
+        val original = requireRecipe(userId, recipeId).toRecipe()
+        requireMember(userId, toBoxId)
+        insertRecipe(userId, toBoxId, original.content, copiedFrom = recipeId)
+    }
+
+    private fun JdbcTransaction.insertRecipe(userId: UUID, boxId: UUID, content: RecipeContent, copiedFrom: UUID?): Recipe {
+        val now = clock.instant()
+        val id = Recipes.insertAndGetId {
+            it[Recipes.boxId] = boxId
+            it.setContent(content)
+            it[copiedFromRecipeId] = copiedFrom
+            it[createdBy] = userId
+            it[createdAt] = now
+            it[updatedAt] = now
+        }
+        return Recipes.selectAll().where { Recipes.id eq id }.single().toRecipe()
+    }
+
+    /** Returns the box, or 404 if it doesn't exist or the user isn't a member (we don't reveal which). */
+    private fun JdbcTransaction.requireMember(userId: UUID, boxId: UUID): ResultRow =
+        (RecipeBoxes innerJoin BoxMembers)
+            .selectAll()
+            .where { (RecipeBoxes.id eq boxId) and (BoxMembers.userId eq userId) }
+            .singleOrNull()
+            ?: throw ApiException(HttpStatusCode.NotFound, "Box not found.")
+
+    private fun JdbcTransaction.requireRecipe(userId: UUID, recipeId: UUID): ResultRow =
+        Recipes.join(BoxMembers, JoinType.INNER, Recipes.boxId, BoxMembers.boxId)
+            .selectAll()
+            .where { (Recipes.id eq recipeId) and (BoxMembers.userId eq userId) }
+            .singleOrNull()
+            ?: throw ApiException(HttpStatusCode.NotFound, "Recipe not found.")
+}
+
+private fun validBoxName(name: String): String =
+    name.trim().takeIf { it.length in 1..100 }
+        ?: throw ApiException(HttpStatusCode.BadRequest, "Box name must be 1–100 characters.")
+
+/** Trims text, drops empty ingredient and step rows, and checks the required fields. */
+private fun RecipeContent.validated(): RecipeContent {
+    val clean = copy(
+        title = title.trim(),
+        description = description?.trim()?.ifEmpty { null },
+        sourceUrl = sourceUrl?.trim()?.ifEmpty { null },
+        ingredients = ingredients
+            .map { it.copy(item = it.item.trim(), unit = it.unit?.trim()?.ifEmpty { null }) }
+            .filter { it.item.isNotEmpty() },
+        steps = steps.map { it.trim() }.filter { it.isNotEmpty() },
+    )
+    fun invalid(message: String): Nothing = throw ApiException(HttpStatusCode.BadRequest, message)
+    if (clean.title.isEmpty() || clean.title.length > 200) invalid("Title must be 1–200 characters.")
+    if (clean.servings !in 1..1000) invalid("Servings must be between 1 and 1000.")
+    if ((clean.prepMinutes ?: 0) < 0 || (clean.cookMinutes ?: 0) < 0) invalid("Times can't be negative.")
+    if (clean.ingredients.any { (it.quantity ?: 1.0) <= 0 || (it.quantityMax ?: Double.MAX_VALUE) < (it.quantity ?: 0.0) }) {
+        invalid("Ingredient amounts must be positive.")
+    }
+    return clean
+}
+
+private fun UpdateBuilder<*>.setContent(content: RecipeContent) {
+    this[Recipes.title] = content.title
+    this[Recipes.description] = content.description
+    this[Recipes.servings] = content.servings
+    this[Recipes.prepMinutes] = content.prepMinutes
+    this[Recipes.cookMinutes] = content.cookMinutes
+    this[Recipes.sourceUrl] = content.sourceUrl
+    this[Recipes.ingredients] = content.ingredients
+    this[Recipes.steps] = content.steps
+}
+
+private fun ResultRow.toBox() =
+    RecipeBox(this[RecipeBoxes.id].value.toString(), this[RecipeBoxes.name], this[RecipeBoxes.ownerId].value.toString())
+
+private fun ResultRow.toRecipe() = Recipe(
+    id = this[Recipes.id].value.toString(),
+    boxId = this[Recipes.boxId].value.toString(),
+    content = RecipeContent(
+        title = this[Recipes.title],
+        description = this[Recipes.description],
+        servings = this[Recipes.servings],
+        prepMinutes = this[Recipes.prepMinutes],
+        cookMinutes = this[Recipes.cookMinutes],
+        sourceUrl = this[Recipes.sourceUrl],
+        ingredients = this[Recipes.ingredients],
+        steps = this[Recipes.steps],
+    ),
+    copiedFromRecipeId = this[Recipes.copiedFromRecipeId]?.toString(),
+    createdBy = this[Recipes.createdBy]?.value?.toString(),
+    createdAt = this[Recipes.createdAt].toString(),
+    updatedAt = this[Recipes.updatedAt].toString(),
+)
