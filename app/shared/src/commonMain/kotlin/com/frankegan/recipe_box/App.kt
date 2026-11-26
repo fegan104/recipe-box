@@ -24,6 +24,7 @@ import com.frankegan.recipe_box.ui.ImportSharedScreen
 import com.frankegan.recipe_box.ui.KitchenTheme
 import com.frankegan.recipe_box.ui.RecipeScreen
 import com.frankegan.recipe_box.ui.SignInScreen
+import com.frankegan.recipe_box.ui.SyncBrowserHistory
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
@@ -85,6 +86,8 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
     KitchenTheme {
         val app = viewModel { AppViewModel(serverUrl, sessionStore) }
         val session = app.session
+        // On the web, the browser's back and forward buttons move through screens.
+        SyncBrowserHistory(depth = if (session == null) 0 else app.backStack.size - 1, onBack = { app.back() })
         if (session == null) {
             SignInScreen(app.api, onSignedIn = app::signedIn)
             return@KitchenTheme
