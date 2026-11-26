@@ -20,6 +20,7 @@ dependencies {
     implementation(libs.ktor.serverStatusPages)
     implementation(libs.ktor.serverCallLogging)
     implementation(libs.ktor.serverCompression)
+    implementation(libs.ktor.serverSse)
     implementation(libs.ktor.serverConditionalHeaders)
     implementation(libs.ktor.serializationJson)
     implementation(libs.exposed.core)

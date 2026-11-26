@@ -34,6 +34,15 @@ This is a Kotlin Multiplatform project targeting Android, Web, Server.
 | `GET` | `/boxes/{id}/members` | Bearer | Who's in a box |
 | `DELETE` | `/boxes/{id}/members/{userId}` | Bearer | Leave (your own id) or, as owner, remove someone |
 | `POST` | `/boxes/{id}/import` | Bearer | Turn a link or pasted recipe text into a draft (`{"input": …, "fresh": false}`) |
+| `GET` / `POST` | `/boxes/{id}/shopping` | Bearer | The box's shopping list / add items (`{"texts": […], "recipeId": …}`) |
+| `PUT` | `/boxes/{id}/shopping/order` | Bearer | Reorder (`{"itemIds": […]}`, top to bottom) |
+| `DELETE` | `/boxes/{id}/shopping` | Bearer | Clear the list (`?checked=true` clears only checked items) |
+| `PATCH` / `DELETE` | `/shopping/{itemId}` | Bearer | Check, uncheck or rename an item (`{"checked": …, "text": …}`) / remove it |
+| `GET` | `/boxes/{id}/shopping/events` | Bearer | Server-sent events: `changed` whenever anyone changes the list |
+
+Shopping-list change events are kept in the server's memory, so live updates reach everyone only when the server runs
+as **one instance** (Cloud Run `--max-instances=1`, plenty for a family). Apps listen only while the list is on screen,
+so an idle phone doesn't keep the server awake.
 
 ### Recipe import
 

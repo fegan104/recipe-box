@@ -2,6 +2,7 @@ package com.frankegan.recipe_box.data
 
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.BoxRequest
+import com.frankegan.recipe_box.model.AddShoppingItems
 import com.frankegan.recipe_box.model.CopyRecipeRequest
 import com.frankegan.recipe_box.model.ImportRequest
 import com.frankegan.recipe_box.model.ImportResult
@@ -11,16 +12,23 @@ import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
 import com.frankegan.recipe_box.model.RegisterRequest
+import com.frankegan.recipe_box.model.ReorderShoppingItems
 import com.frankegan.recipe_box.model.SessionResponse
+import com.frankegan.recipe_box.model.ShoppingItem
+import com.frankegan.recipe_box.model.UpdateShoppingItem
 import com.frankegan.recipe_box.model.User
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.sse.SSE
+import io.ktor.client.plugins.sse.sse
 import io.ktor.client.request.basicAuth
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -31,6 +39,9 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.json.Json
 
 /** An error to show the user: the server's message, or a connection problem. */
@@ -44,6 +55,7 @@ class RecipeBoxApi(
 ) {
     private val client = HttpClient {
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        install(SSE)
         defaultRequest {
             url(serverUrl)
             contentType(ContentType.Application.Json)
@@ -77,6 +89,37 @@ class RecipeBoxApi(
     /** [input] is a link to a recipe page or the recipe's text. */
     suspend fun importRecipe(boxId: String, input: String, fresh: Boolean = false): ImportResult =
         send { post("boxes/$boxId/import") { setBody(ImportRequest(input, fresh)) } }
+    suspend fun shopping(boxId: String): List<ShoppingItem> = send { get("boxes/$boxId/shopping") }
+    suspend fun addToShopping(boxId: String, texts: List<String>, recipeId: String? = null): List<ShoppingItem> =
+        send { post("boxes/$boxId/shopping") { setBody(AddShoppingItems(texts, recipeId)) } }
+    suspend fun updateShoppingItem(itemId: String, text: String? = null, checked: Boolean? = null): List<ShoppingItem> =
+        send { patch("shopping/$itemId") { setBody(UpdateShoppingItem(text, checked)) } }
+    suspend fun deleteShoppingItem(itemId: String): List<ShoppingItem> = send { delete("shopping/$itemId") }
+    suspend fun reorderShopping(boxId: String, itemIds: List<String>): List<ShoppingItem> =
+        send { put("boxes/$boxId/shopping/order") { setBody(ReorderShoppingItems(itemIds)) } }
+    /** Clears the whole list, or only what's checked off. */
+    suspend fun clearShopping(boxId: String, onlyChecked: Boolean): List<ShoppingItem> =
+        send { delete("boxes/$boxId/shopping") { if (onlyChecked) parameter("checked", "true") } }
+
+    /**
+     * Emits whenever anyone changes the box's shopping list (and once on connecting),
+     * so the caller can fetch it again. Reconnects by itself if the connection drops.
+     */
+    fun shoppingChanges(boxId: String): Flow<Unit> = channelFlow {
+        while (true) {
+            try {
+                client.sse("boxes/$boxId/shopping/events") {
+                    incoming.collect { event -> if (event.event == "ready" || event.event == "changed") send(Unit) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Dropped (server restart, network change, Cloud Run's request timeout): try again shortly.
+            }
+            delay(3_000)
+        }
+    }
+
     suspend fun copyRecipe(recipeId: String, toBoxId: String): Recipe =
         send { post("recipes/$recipeId/copy") { setBody(CopyRecipeRequest(toBoxId)) } }
 

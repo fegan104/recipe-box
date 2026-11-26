@@ -18,6 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -41,6 +42,7 @@ import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
 import recipe_box.app.shared.generated.resources.Res
 import recipe_box.app.shared.generated.resources.add
+import recipe_box.app.shared.generated.resources.shopping_cart
 
 /** The recipes in one box. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,6 +55,7 @@ fun BoxScreen(
     onNewRecipe: () -> Unit,
     onImported: (ImportResult) -> Unit,
     onRenamed: (RecipeBox) -> Unit,
+    onShopping: () -> Unit,
     onBack: () -> Unit,
 ) {
     val recipes = rememberLoadable(box.id) { api.recipes(box.id) }
@@ -71,6 +74,7 @@ fun BoxScreen(
                 title = { Text(box.name) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
+                    IconButton(onClick = onShopping) { Icon(Res.drawable.shopping_cart, "Shopping list") }
                     val items = listOfNotNull(
                         MenuItem("Invite people") { inviting = true },
                         MenuItem("People") { showingMembers = true },

@@ -76,3 +76,25 @@ data class ImportRequest(val input: String, val fresh: Boolean = false)
  */
 @Serializable
 data class ImportResult(val content: RecipeContent, val existingRecipeId: String? = null)
+
+/** One line on a box's shopping list, e.g. "1 ½ cups flour". */
+@Serializable
+data class ShoppingItem(
+    val id: String,
+    val text: String,
+    val checked: Boolean = false,
+    /** The recipe it was added from, if any. */
+    val recipeId: String? = null,
+)
+
+/** Adds lines to the end of a shopping list, e.g. a recipe's scaled ingredients. */
+@Serializable
+data class AddShoppingItems(val texts: List<String>, val recipeId: String? = null)
+
+/** Changes one item. Fields left null stay as they are. */
+@Serializable
+data class UpdateShoppingItem(val text: String? = null, val checked: Boolean? = null)
+
+/** The list's new order, as item ids from top to bottom. */
+@Serializable
+data class ReorderShoppingItems(val itemIds: List<String>)

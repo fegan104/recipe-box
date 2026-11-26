@@ -95,4 +95,16 @@ object ImportCache : Table("import_cache") {
     override val primaryKey = PrimaryKey(url)
 }
 
-val allTables = arrayOf(Users, PasswordCredentials, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache)
+/** Each box's shopping list. [position] orders it, top to bottom. */
+object ShoppingItems : UUIDTable("shopping_items") {
+    val boxId = reference("box_id", RecipeBoxes, onDelete = ReferenceOption.CASCADE).index()
+    val text = varchar("text", 300)
+    val checked = bool("checked").default(false)
+    val position = integer("position")
+    /** Not a foreign key, so deleting a recipe keeps what was already added to the list. */
+    val recipeId = javaUUID("recipe_id").nullable()
+    val createdBy = reference("created_by", Users, onDelete = ReferenceOption.SET_NULL).nullable()
+    val createdAt = timestamp("created_at")
+}
+
+val allTables = arrayOf(Users, PasswordCredentials, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems)

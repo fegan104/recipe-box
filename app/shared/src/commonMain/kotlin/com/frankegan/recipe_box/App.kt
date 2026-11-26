@@ -23,6 +23,7 @@ import com.frankegan.recipe_box.ui.EditRecipeScreen
 import com.frankegan.recipe_box.ui.ImportSharedScreen
 import com.frankegan.recipe_box.ui.KitchenTheme
 import com.frankegan.recipe_box.ui.RecipeScreen
+import com.frankegan.recipe_box.ui.ShoppingScreen
 import com.frankegan.recipe_box.ui.SignInScreen
 import com.frankegan.recipe_box.ui.SyncBrowserHistory
 import kotlinx.coroutines.launch
@@ -36,6 +37,8 @@ sealed interface Screen {
     data class RecipeDetail(val recipeId: String, val notice: String? = null) : Screen
     /** [recipe] is null when creating a new recipe in [boxId], starting from [draft] if it was imported. */
     data class EditRecipe(val boxId: String, val recipe: Recipe?, val draft: RecipeContent? = null) : Screen
+    /** A box's shared shopping list. */
+    data class Shopping(val box: RecipeBox) : Screen
     /** Text shared from another app, waiting for the user to pick a box. */
     data class ImportShared(val text: String) : Screen
 }
@@ -116,6 +119,7 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
                 onNewRecipe = { app.open(Screen.EditRecipe(screen.box.id, recipe = null)) },
                 onImported = { app.imported(screen.box.id, it) },
                 onRenamed = { app.replace(Screen.Box(it)) },
+                onShopping = { app.open(Screen.Shopping(screen.box)) },
                 onBack = app::back,
             )
             is Screen.RecipeDetail -> RecipeScreen(
@@ -136,6 +140,7 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
                 },
                 onBack = app::back,
             )
+            is Screen.Shopping -> ShoppingScreen(api = app.api, box = screen.box, onBack = app::back)
             is Screen.ImportShared -> ImportSharedScreen(
                 api = app.api,
                 text = screen.text,

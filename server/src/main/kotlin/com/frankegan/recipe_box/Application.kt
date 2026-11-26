@@ -15,6 +15,8 @@ import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.recipes.RecipeService
 import com.frankegan.recipe_box.recipes.SharingService
 import com.frankegan.recipe_box.recipes.sharingRoutes
+import com.frankegan.recipe_box.shopping.ShoppingService
+import com.frankegan.recipe_box.shopping.shoppingRoutes
 import com.frankegan.recipe_box.recipes.recipeRoutes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -33,6 +35,8 @@ import io.ktor.server.plugins.conditionalheaders.ConditionalHeaders
 import io.ktor.server.response.header
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.compression.Compression
+import io.ktor.server.plugins.compression.excludeContentType
+import io.ktor.server.sse.SSE
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
@@ -85,7 +89,12 @@ fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), p
     }
     install(CallLogging)
     // The web app's Wasm and fonts are large; gzip shrinks them a lot.
-    install(Compression)
+    // Server-sent events, for live shopping-list updates.
+    install(SSE)
+    install(Compression) {
+        // Compressing an event stream would hold events back until a buffer fills.
+        excludeContentType(ContentType.Text.EventStream)
+    }
     // Answers If-None-Match with 304 Not Modified when a file's ETag hasn't changed.
     install(ConditionalHeaders)
     install(StatusPages) {
@@ -115,5 +124,6 @@ fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), p
         recipeRoutes(RecipeService(db))
         sharingRoutes(SharingService(db))
         importRoutes(ImportService(db, fetcher, parser))
+        shoppingRoutes(ShoppingService(db), db)
     }
 }

@@ -103,6 +103,15 @@ fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (
                     recipe.value?.let { loaded ->
                         IconButton(onClick = { onEdit(loaded) }) { Icon(Res.drawable.edit, "Edit") }
                         val items = listOfNotNull(
+                            MenuItem("Add to shopping list") {
+                                // Adds the ingredients at the yield being viewed, so a doubled recipe adds doubled amounts.
+                                val factor = (servings ?: loaded.content.servings).toDouble() / loaded.content.servings
+                                scope.attempt(snackbar) {
+                                    val texts = loaded.content.ingredients.map { it.scaledBy(factor).displayText() }
+                                    api.addToShopping(loaded.boxId, texts, loaded.id)
+                                    snackbar.showSnackbar("Added ${texts.size} items to the shopping list")
+                                }
+                            },
                             print?.let { MenuItem("Print or save as PDF") { it(loaded.content.title, printPage(loaded.content, servings ?: loaded.content.servings)) } },
                             MenuItem("Copy to another box") { copying = true },
                             MenuItem("Delete recipe", destructive = true) { deleting = true },

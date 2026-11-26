@@ -11,7 +11,7 @@ import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
-import io.ktor.server.routing.RoutingCall
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -52,9 +52,9 @@ fun Route.recipeRoutes(recipes: RecipeService) = authenticate(AUTH_SESSION) {
     }
 }
 
-internal val RoutingCall.userId: UUID get() = currentUser().id
+internal val ApplicationCall.userId: UUID get() = currentUser().id
 
-internal fun RoutingCall.uuid(name: String): UUID = parameters[name]!!.toUuid()
+internal fun ApplicationCall.uuid(name: String): UUID = parameters[name]!!.toUuid()
 
 internal fun String.toUuid(): UUID =
     runCatching { UUID.fromString(this) }.getOrNull() ?: throw ApiException(HttpStatusCode.NotFound, "Not found.")

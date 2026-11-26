@@ -28,7 +28,7 @@ import java.time.Instant
 import java.util.UUID
 
 /** A signed-up test user and a client that sends their session token as JSON. */
-class TestUser(val client: HttpClient, val id: String)
+class TestUser(val client: HttpClient, val id: String, val token: String)
 
 /**
  * Registers a user through the API. The first user uses the first-run invite. Later
@@ -64,5 +64,5 @@ suspend fun ApplicationTestBuilder.signUp(db: Database, username: String): TestU
             contentType(ContentType.Application.Json)
         }
     }
-    return TestUser(client, session.user.id)
+    return TestUser(client, session.user.id, session.token)
 }
