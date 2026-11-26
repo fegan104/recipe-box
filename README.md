@@ -75,6 +75,11 @@ Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-mu
 We would appreciate your feedback on Compose/Web and Kotlin/Wasm in the public Slack channel [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web).
 If you face any issues, please report them on [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP).
 
+### CI
+
+Merges to `main` publish the server image to Artifact Registry and upload the Android app to Play's
+internal testing track. One-time setup (Google Cloud, Play Console, keys): [docs/ci-setup.md](docs/ci-setup.md).
+
 ### Printing
 
 The app builds a printer-friendly page for a recipe at the servings you're viewing (`printPage` in

@@ -34,3 +34,12 @@ dependencies {
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.embeddedPostgres)
 }
+
+// The server image (Jib, via the Ktor plugin): `./gradlew :server:buildImage` writes build/jib-image.tar.
+ktor {
+    docker {
+        jreVersion.set(JavaVersion.VERSION_21)
+        localImageName.set("recipe-box-server")
+        imageTag.set(providers.environmentVariable("IMAGE_TAG").orElse("local"))
+    }
+}

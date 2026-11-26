@@ -21,3 +21,8 @@ node_modules/
 # Local secrets and logs
 .env
 *.log
+
+# Signing keys and service account keys
+*.jks
+*.keystore
+play-publisher.json

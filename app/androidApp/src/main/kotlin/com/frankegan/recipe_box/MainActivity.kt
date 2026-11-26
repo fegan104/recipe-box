@@ -7,9 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateOf
 
-/** The emulator reaches your Mac's localhost at 10.0.2.2. */
-private const val SERVER_URL = "http://10.0.2.2:8080/"
-
 class MainActivity : ComponentActivity() {
     /** Text shared into the app, waiting to be imported. */
     private val sharedText = mutableStateOf<String?>(null)
@@ -21,7 +18,7 @@ class MainActivity : ComponentActivity() {
         val sessionStore = AndroidSessionStore(applicationContext)
         setContent {
             App(
-                serverUrl = SERVER_URL,
+                serverUrl = BuildConfig.SERVER_URL,
                 sessionStore = sessionStore,
                 sharedText = sharedText.value,
                 onSharedTextUsed = { sharedText.value = null },
