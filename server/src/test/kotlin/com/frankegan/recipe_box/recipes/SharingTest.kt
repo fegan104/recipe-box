@@ -1,0 +1,120 @@
+package com.frankegan.recipe_box.recipes
+
+import com.frankegan.recipe_box.TestDatabase
+import com.frankegan.recipe_box.TestUser
+import com.frankegan.recipe_box.model.Invite
+import com.frankegan.recipe_box.model.JoinRequest
+import com.frankegan.recipe_box.model.RecipeBox
+import com.frankegan.recipe_box.model.RecipeContent
+import com.frankegan.recipe_box.model.RegisterRequest
+import com.frankegan.recipe_box.model.User
+import com.frankegan.recipe_box.module
+import com.frankegan.recipe_box.signUp
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.delete
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import org.jetbrains.exposed.v1.jdbc.Database
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class SharingTest {
+    private class Setup(val db: Database, val alex: TestUser, val sam: TestUser, val box: RecipeBox)
+
+    private fun sharingTest(block: suspend ApplicationTestBuilder.(Setup) -> Unit) {
+        val db = TestDatabase.fresh()
+        testApplication {
+            application { module(db) }
+            startApplication()
+            val alex = signUp(db, "alex")
+            val sam = signUp(db, "sam")
+            block(Setup(db, alex, sam, alex.client.get("/boxes").body<List<RecipeBox>>().single()))
+        }
+    }
+
+    private suspend fun HttpClient.invite(box: RecipeBox) = post("/boxes/${box.id}/invites").body<Invite>()
+    private suspend fun HttpClient.join(code: String) = post("/invites/join") { setBody(JoinRequest(code)) }
+    private suspend fun HttpClient.members(box: RecipeBox) = get("/boxes/${box.id}/members")
+
+    @Test
+    fun existingUserJoinsWithACode() = sharingTest { s ->
+        val invite = s.alex.client.invite(s.box)
+        assertTrue(Regex("^[A-Z2-9]{4}-[A-Z2-9]{4}$").matches(invite.code))
+
+        val joined = s.sam.client.join(invite.code.lowercase())
+        assertEquals(HttpStatusCode.OK, joined.status)
+        assertEquals(s.box, joined.body<RecipeBox>())
+        assertEquals(listOf("Alex", "Sam"), s.sam.client.members(s.box).body<List<User>>().map { it.displayName })
+
+        // Sam can now add recipes to Alex's box, and joining twice is harmless.
+        assertEquals(HttpStatusCode.Created, s.sam.client.post("/boxes/${s.box.id}/recipes") { setBody(RecipeContent("Soup", servings = 2)) }.status)
+        assertEquals(HttpStatusCode.OK, s.sam.client.join(invite.code).status)
+    }
+
+    @Test
+    fun oneCodeWorksForSeveralPeople() = sharingTest { s ->
+        val code = s.alex.client.invite(s.box).code
+        s.sam.client.join(code)
+        // Someone new signs up with the same code and lands in the box.
+        val newcomer = createClient { install(ContentNegotiation) { json() } }
+        val registered = newcomer.post("/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(RegisterRequest(code, "jordan", "Jordan", "password123"))
+        }
+        assertEquals(HttpStatusCode.Created, registered.status)
+        assertEquals(listOf("Alex", "Jordan", "Sam"), s.alex.client.members(s.box).body<List<User>>().map { it.displayName })
+    }
+
+    @Test
+    fun badCodesAreRejected() = sharingTest { s ->
+        assertEquals(HttpStatusCode.NotFound, s.sam.client.join("AAAA-AAAA").status)
+    }
+
+    @Test
+    fun outsidersCantInviteOrSeeMembers() = sharingTest { s ->
+        assertEquals(HttpStatusCode.NotFound, s.sam.client.post("/boxes/${s.box.id}/invites").status)
+        assertEquals(HttpStatusCode.NotFound, s.sam.client.members(s.box).status)
+    }
+
+    @Test
+    fun anyMemberCanInvite() = sharingTest { s ->
+        s.sam.client.join(s.alex.client.invite(s.box).code)
+        assertEquals(HttpStatusCode.Created, s.sam.client.post("/boxes/${s.box.id}/invites").status)
+    }
+
+    @Test
+    fun membersCanLeaveAndOwnersCanRemove() = sharingTest { s ->
+        val code = s.alex.client.invite(s.box).code
+        s.sam.client.join(code)
+
+        // Sam can't remove Alex, and Alex (the owner) can't leave.
+        assertEquals(HttpStatusCode.BadRequest, s.sam.client.delete("/boxes/${s.box.id}/members/${s.alex.id}").status)
+        assertEquals(HttpStatusCode.BadRequest, s.alex.client.delete("/boxes/${s.box.id}/members/${s.alex.id}").status)
+
+        // Sam leaves, rejoins, and is removed by Alex.
+        assertEquals(HttpStatusCode.NoContent, s.sam.client.delete("/boxes/${s.box.id}/members/${s.sam.id}").status)
+        assertEquals(HttpStatusCode.NotFound, s.sam.client.members(s.box).status)
+        s.sam.client.join(code)
+        assertEquals(HttpStatusCode.NoContent, s.alex.client.delete("/boxes/${s.box.id}/members/${s.sam.id}").status)
+        assertEquals(HttpStatusCode.NotFound, s.sam.client.members(s.box).status)
+    }
+
+    @Test
+    fun onlyTheOwnerRemovesOthers() = sharingTest { s ->
+        val code = s.alex.client.invite(s.box).code
+        s.sam.client.join(code)
+        val jordan = signUp(s.db, "jordan")
+        jordan.client.join(code)
+        assertEquals(HttpStatusCode.Forbidden, s.sam.client.delete("/boxes/${s.box.id}/members/${jordan.id}").status)
+    }
+}

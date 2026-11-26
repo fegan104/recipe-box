@@ -1,49 +1,155 @@
 package com.frankegan.recipe_box
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeContentPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import org.jetbrains.compose.resources.painterResource
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.frankegan.recipe_box.data.RecipeBoxApi
+import com.frankegan.recipe_box.data.SessionStore
+import com.frankegan.recipe_box.model.Recipe
+import com.frankegan.recipe_box.model.ImportResult
+import com.frankegan.recipe_box.model.RecipeBox
+import com.frankegan.recipe_box.model.RecipeContent
+import com.frankegan.recipe_box.model.SessionResponse
+import com.frankegan.recipe_box.ui.BackHandler
+import com.frankegan.recipe_box.ui.BoxScreen
+import com.frankegan.recipe_box.ui.BoxesScreen
+import com.frankegan.recipe_box.ui.EditRecipeScreen
+import com.frankegan.recipe_box.ui.ImportSharedScreen
+import com.frankegan.recipe_box.ui.KitchenTheme
+import com.frankegan.recipe_box.ui.RecipeScreen
+import com.frankegan.recipe_box.ui.ShoppingScreen
+import com.frankegan.recipe_box.ui.SignInScreen
+import com.frankegan.recipe_box.ui.SyncBrowserHistory
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
-import recipe_box.app.shared.generated.resources.Res
-import recipe_box.app.shared.generated.resources.compose_multiplatform
+/** Where the user is. The last entry of [AppViewModel.backStack] is on screen. */
+sealed interface Screen {
+    data object Boxes : Screen
+    data class Box(val box: RecipeBox) : Screen
+    /** [notice] is shown once when the screen opens. */
+    data class RecipeDetail(val recipeId: String, val notice: String? = null) : Screen
+    /** [recipe] is null when creating a new recipe in [boxId], starting from [draft] if it was imported. */
+    data class EditRecipe(val boxId: String, val recipe: Recipe?, val draft: RecipeContent? = null) : Screen
+    /** A box's shared shopping list. */
+    data class Shopping(val box: RecipeBox) : Screen
+    /** Text shared from another app, waiting for the user to pick a box. */
+    data class ImportShared(val text: String) : Screen
+}
+
+class AppViewModel(serverUrl: String, private val store: SessionStore) : ViewModel() {
+    var session by mutableStateOf(store.load()?.let { runCatching { Json.decodeFromString<SessionResponse>(it) }.getOrNull() })
+        private set
+
+    val backStack = mutableStateListOf<Screen>(Screen.Boxes)
+
+    val api = RecipeBoxApi(serverUrl, token = { session?.token }, onUnauthorized = ::forget)
+
+    fun signedIn(newSession: SessionResponse) {
+        store.save(Json.encodeToString(newSession))
+        session = newSession
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            runCatching { api.logout() }
+            forget()
+        }
+    }
+
+    private fun forget() {
+        store.save(null)
+        session = null
+        backStack.clear()
+        backStack.add(Screen.Boxes)
+    }
+
+    fun open(screen: Screen) = backStack.add(screen)
+    fun back() = backStack.removeLastOrNull()
+    fun replace(screen: Screen) { backStack[backStack.lastIndex] = screen }
+
+    /** After an import: review the draft, or open the copy the box already has. */
+    fun imported(boxId: String, result: ImportResult) {
+        val existing = result.existingRecipeId
+        open(
+            if (existing != null) Screen.RecipeDetail(existing, notice = "This recipe is already in the box.")
+            else Screen.EditRecipe(boxId, recipe = null, draft = result.content)
+        )
+    }
+}
 
 @Composable
-@Preview
-fun App() {
-    MaterialTheme {
-        var showContent by remember { mutableStateOf(false) }
-        Column(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .safeContentPadding()
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Button(onClick = { showContent = !showContent }) {
-                Text("Click me!")
+fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = null, onSharedTextUsed: () -> Unit = {}) {
+    KitchenTheme {
+        val app = viewModel { AppViewModel(serverUrl, sessionStore) }
+        val session = app.session
+        // On the web, the browser's back and forward buttons move through screens.
+        SyncBrowserHistory(depth = if (session == null) 0 else app.backStack.size - 1, onBack = { app.back() })
+        if (session == null) {
+            SignInScreen(app.api, onSignedIn = app::signedIn)
+            return@KitchenTheme
+        }
+
+        // Something shared from another app (like a recipe link from Chrome) waits until you're signed in.
+        LaunchedEffect(sharedText) {
+            if (sharedText != null) {
+                app.open(Screen.ImportShared(sharedText))
+                onSharedTextUsed()
             }
-            AnimatedVisibility(showContent) {
-                val greeting = remember { Greeting().greet() }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Image(painterResource(Res.drawable.compose_multiplatform), null)
-                    Text("Compose: $greeting")
-                }
-            }
+        }
+        BackHandler(enabled = app.backStack.size > 1) { app.back() }
+        when (val screen = app.backStack.last()) {
+            Screen.Boxes -> BoxesScreen(
+                api = app.api,
+                user = session.user,
+                onOpen = { app.open(Screen.Box(it)) },
+                onSignOut = app::signOut,
+            )
+            is Screen.Box -> BoxScreen(
+                api = app.api,
+                box = screen.box,
+                myId = session.user.id,
+                onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
+                onNewRecipe = { app.open(Screen.EditRecipe(screen.box.id, recipe = null)) },
+                onImported = { app.imported(screen.box.id, it) },
+                onRenamed = { app.replace(Screen.Box(it)) },
+                onShopping = { app.open(Screen.Shopping(screen.box)) },
+                onBack = app::back,
+            )
+            is Screen.RecipeDetail -> RecipeScreen(
+                api = app.api,
+                recipeId = screen.recipeId,
+                notice = screen.notice,
+                onEdit = { app.open(Screen.EditRecipe(it.boxId, it)) },
+                onBack = app::back,
+            )
+            is Screen.EditRecipe -> EditRecipeScreen(
+                api = app.api,
+                boxId = screen.boxId,
+                recipe = screen.recipe,
+                draft = screen.draft,
+                onSaved = { saved ->
+                    app.back()
+                    if (screen.recipe == null) app.open(Screen.RecipeDetail(saved.id))
+                },
+                onBack = app::back,
+            )
+            is Screen.Shopping -> ShoppingScreen(api = app.api, box = screen.box, onBack = app::back)
+            is Screen.ImportShared -> ImportSharedScreen(
+                api = app.api,
+                text = screen.text,
+                onImported = { boxId, result ->
+                    app.back()
+                    app.imported(boxId, result)
+                },
+                onBack = app::back,
+            )
         }
     }
 }

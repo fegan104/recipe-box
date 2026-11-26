@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="counter">#1E1B18</color>
+    <style name="Theme.RecipeBox" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/counter</item>
+    </style>
+</resources>

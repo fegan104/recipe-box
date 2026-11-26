@@ -1,0 +1,100 @@
+package com.frankegan.recipe_box.model
+
+import kotlinx.serialization.Serializable
+
+/**
+ * One ingredient line, e.g. "1 ½ cups flour, sifted". [quantity] is numeric so the
+ * recipe can be scaled. A line with no amount ("salt to taste") keeps all of its
+ * text in [item] and is never scaled.
+ */
+@Serializable
+data class Ingredient(
+    val item: String,
+    val quantity: Double? = null,
+    /** Upper end of a range: "2–3 cloves" is quantity 2.0, quantityMax 3.0. */
+    val quantityMax: Double? = null,
+    val unit: String? = null,
+)
+
+/** The part of a recipe people write and edit. Used to create, update and (later) import. */
+@Serializable
+data class RecipeContent(
+    val title: String,
+    val description: String? = null,
+    /** The recipe's yield as written: how many it serves or makes. Shown as "Yield". */
+    val servings: Int,
+    val prepMinutes: Int? = null,
+    val cookMinutes: Int? = null,
+    val sourceUrl: String? = null,
+    val ingredients: List<Ingredient> = emptyList(),
+    val steps: List<String> = emptyList(),
+)
+
+@Serializable
+data class Recipe(
+    val id: String,
+    val boxId: String,
+    val content: RecipeContent,
+    val copiedFromRecipeId: String? = null,
+    val createdBy: String? = null,
+    /** ISO-8601 instant. */
+    val createdAt: String,
+    /** ISO-8601 instant. */
+    val updatedAt: String,
+)
+
+@Serializable
+data class RecipeBox(
+    val id: String,
+    val name: String,
+    val ownerId: String,
+)
+
+@Serializable
+data class BoxRequest(val name: String)
+
+@Serializable
+data class CopyRecipeRequest(val boxId: String)
+
+/** A code that adds whoever uses it to a box, until [expiresAt] (ISO-8601). */
+@Serializable
+data class Invite(val code: String, val boxId: String, val expiresAt: String)
+
+@Serializable
+data class JoinRequest(val code: String)
+
+/**
+ * Import a recipe into a box from [input]: either a link to a recipe page or the
+ * recipe's text. [fresh] skips the cache and reads the page again.
+ */
+@Serializable
+data class ImportRequest(val input: String, val fresh: Boolean = false)
+
+/**
+ * A draft to review before saving. [existingRecipeId] is set when the box
+ * already has a recipe from the same page.
+ */
+@Serializable
+data class ImportResult(val content: RecipeContent, val existingRecipeId: String? = null)
+
+/** One line on a box's shopping list, e.g. "1 ½ cups flour". */
+@Serializable
+data class ShoppingItem(
+    val id: String,
+    val text: String,
+    val checked: Boolean = false,
+    /** The recipe it was added from, if any. */
+    val recipeId: String? = null,
+)
+
+/** Adds lines to the end of a shopping list, e.g. a recipe's scaled ingredients. */
+@Serializable
+data class AddShoppingItems(val texts: List<String>, val recipeId: String? = null)
+
+/** Changes one item. Fields left null stay as they are. */
+@Serializable
+data class UpdateShoppingItem(val text: String? = null, val checked: Boolean? = null)
+
+/** The list's new order, as item ids from top to bottom. */
+@Serializable
+data class ReorderShoppingItems(val itemIds: List<String>)
