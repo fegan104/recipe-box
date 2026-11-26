@@ -18,6 +18,8 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import io.ktor.server.plugins.ratelimit.rateLimit
+import com.frankegan.recipe_box.SIGN_IN_LIMIT
 
 const val AUTH_LOGIN = "login"
 const val AUTH_SESSION = "session"
@@ -39,13 +41,16 @@ fun Application.installAuth(auth: AuthService) {
 
 fun Route.authRoutes(auth: AuthService) {
     route("/auth") {
-        post("/register") {
-            val response = auth.register(call.receive<RegisterRequest>())
-            call.respond(HttpStatusCode.Created, response)
-        }
-        authenticate(AUTH_LOGIN) {
-            post("/login") {
-                call.respond(auth.login(call.currentUser()))
+        // Rate-limited before the password check, so failed guesses count too.
+        rateLimit(SIGN_IN_LIMIT) {
+            post("/register") {
+                val response = auth.register(call.receive<RegisterRequest>())
+                call.respond(HttpStatusCode.Created, response)
+            }
+            authenticate(AUTH_LOGIN) {
+                post("/login") {
+                    call.respond(auth.login(call.currentUser()))
+                }
             }
         }
         authenticate(AUTH_SESSION) {

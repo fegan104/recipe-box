@@ -29,6 +29,12 @@ import io.ktor.server.application.log
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.PayloadTooLargeException
+import io.ktor.server.plugins.bodylimit.RequestBodyLimit
+import io.ktor.server.plugins.ratelimit.RateLimit
+import io.ktor.server.plugins.ratelimit.RateLimitName
+import io.ktor.server.application.ApplicationCall
+import kotlin.time.Duration.Companion.seconds
 import io.ktor.server.http.content.ETagProvider
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.plugins.conditionalheaders.ConditionalHeaders
@@ -59,6 +65,20 @@ private val hashedFile = Regex("""(^|/)[0-9a-f]{16,}\.\w+$""")
 fun webCacheControl(path: String): String =
     if (hashedFile.containsMatchIn(path)) "public, max-age=31536000, immutable" else "public, no-cache"
 
+/** The rate limit shared by sign-in, sign-up and joining a box. */
+val SIGN_IN_LIMIT = RateLimitName("sign-in")
+
+/**
+ * The visitor's address, for rate limiting. Behind Cloudflare that's CF-Connecting-IP;
+ * on Cloud Run alone it's the last X-Forwarded-For entry, which Google's front end adds.
+ * (Someone bypassing Cloudflare could fake the header, but only to spread their own
+ * tries across made-up addresses, which is fine for a family app.)
+ */
+fun ApplicationCall.clientAddress(): String =
+    request.headers["CF-Connecting-IP"]
+        ?: request.headers[HttpHeaders.XForwardedFor]?.split(",")?.last()?.trim()
+        ?: request.local.remoteHost
+
 /** Thrown from services to send a specific status and message to the client. */
 class ApiException(val status: HttpStatusCode, override val message: String) : RuntimeException(message)
 
@@ -88,6 +108,15 @@ fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), p
         json(Json { ignoreUnknownKeys = true })
     }
     install(CallLogging)
+    // Nothing the app sends is anywhere near this; it just stops oversized uploads from eating memory.
+    install(RequestBodyLimit) { bodyLimit { 1024L * 1024L } }
+    install(RateLimit) {
+        // Slows down password guessing and invite-code guessing: 10 tries a minute per address.
+        register(SIGN_IN_LIMIT) {
+            rateLimiter(limit = 10, refillPeriod = 60.seconds)
+            requestKey { call -> call.clientAddress() }
+        }
+    }
     // The web app's Wasm and fonts are large; gzip shrinks them a lot.
     // Server-sent events, for live shopping-list updates.
     install(SSE)
@@ -100,6 +129,12 @@ fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), p
     install(StatusPages) {
         exception<ApiException> { call, e ->
             call.respond(e.status, ApiError(e.message))
+        }
+        exception<PayloadTooLargeException> { call, _ ->
+            call.respond(HttpStatusCode.PayloadTooLarge, ApiError("That's too big to send."))
+        }
+        status(HttpStatusCode.TooManyRequests) { call, status ->
+            call.respond(status, ApiError("Too many tries. Wait a minute and try again."))
         }
         exception<BadRequestException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ApiError("Malformed request."))

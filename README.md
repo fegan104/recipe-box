@@ -1,19 +1,14 @@
-This is a Kotlin Multiplatform project targeting Android, Web, Server.
+# Recipe Box
 
-* [/app/shared](./app/shared/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./app/shared/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./app/shared/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./app/shared/src/jvmMain/kotlin)
-    folder is the appropriate location.
+A private recipe box for family and friends: shared boxes of recipes, importing from a link or pasted text,
+scaling, printing, and a live shared shopping list. Android and web apps share one Compose Multiplatform UI;
+a Ktor server with Postgres sits behind them.
 
-* [/core](./core/src) is for the code that will be shared between all targets in the project.
-  The most important subfolder is [commonMain](./core/src/commonMain/kotlin). If preferred, you
-  can add code to the platform-specific folders here too.
-
-* [/server](./server/src/main/kotlin) is for the Ktor server application.
+* [`/app/shared`](./app/shared/src) is the app itself (screens, theme, API client), shared by Android and web.
+  Platform bits (sharing, printing, keeping the screen on, browser history) live in `androidMain` and `wasmJsMain`.
+* [`/app/androidApp`](./app/androidApp) and [`/app/webApp`](./app/webApp) are the thin Android and web entry points.
+* [`/core`](./core/src) is the data model and recipe scaling, shared by the apps and the server.
+* [`/server`](./server/src/main/kotlin) is the Ktor server; it also serves the web app.
 
 ### Server API
 
@@ -53,7 +48,8 @@ JSON shaped like `RecipeContent`. Results are cached in `import_cache` under eve
 reached by, so each page is parsed once. Bump `ImportService.PARSER_VERSION` after changing the prompt
 to have pages re-read. Pasted text goes straight to Gemini and isn't cached.
 
-Anything in a box you're not a member of answers 404.
+Anything in a box you're not a member of answers 404. Sign-in, sign-up and joining a box share a limit of
+10 tries a minute per address (429 after that), and request bodies are capped at 1 MB.
 
 Tables are created on startup by Exposed (`SchemaUtils.create`). That never alters existing columns,
 so column changes need a migration once there's real data.
@@ -80,14 +76,6 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 - Server tests: `./gradlew :server:test` (runs a real embedded Postgres, no Docker or database setup needed)
 - Web tests: `./gradlew :app:shared:wasmJsTest`
 
----
-
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html),
-[Compose Multiplatform](https://kotlinlang.org/compose-multiplatform/),
-[Kotlin/Wasm](https://kotl.in/wasm/)…
-
-We would appreciate your feedback on Compose/Web and Kotlin/Wasm in the public Slack channel [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web).
-If you face any issues, please report them on [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP).
 
 ### CI
 

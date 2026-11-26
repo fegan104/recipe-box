@@ -21,6 +21,8 @@ dependencies {
     implementation(libs.ktor.serverCallLogging)
     implementation(libs.ktor.serverCompression)
     implementation(libs.ktor.serverSse)
+    implementation(libs.ktor.serverRateLimit)
+    implementation(libs.ktor.serverBodyLimit)
     implementation(libs.ktor.serverConditionalHeaders)
     implementation(libs.ktor.serializationJson)
     implementation(libs.exposed.core)

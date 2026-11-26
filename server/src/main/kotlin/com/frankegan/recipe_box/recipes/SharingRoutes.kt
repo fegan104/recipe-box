@@ -10,6 +10,8 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.plugins.ratelimit.rateLimit
+import com.frankegan.recipe_box.SIGN_IN_LIMIT
 
 fun Route.sharingRoutes(sharing: SharingService) = authenticate(AUTH_SESSION) {
     post("/boxes/{boxId}/invites") {
@@ -23,7 +25,9 @@ fun Route.sharingRoutes(sharing: SharingService) = authenticate(AUTH_SESSION) {
         call.respond(HttpStatusCode.NoContent)
     }
     // The code goes in the body, not the URL, so it stays out of request logs.
-    post("/invites/join") {
-        call.respond(sharing.join(call.userId, call.receive<JoinRequest>().code))
+    rateLimit(SIGN_IN_LIMIT) {
+        post("/invites/join") {
+            call.respond(sharing.join(call.userId, call.receive<JoinRequest>().code))
+        }
     }
 }
