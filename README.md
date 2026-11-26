@@ -58,6 +58,10 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
   On first start with an empty database the server logs an invite code; use it to register the first account. It stops working once anyone has signed up.
 - Web app (Kotlin/Wasm, current browsers only): the server serves it. Run the server and open http://localhost:8080.
   Its production build is bundled into the server's resources (and image), so after changing the app, restart the server to see it.
+  Content-hashed files (the `.wasm`) are sent with a one-year immutable cache; everything else with `no-cache` plus an
+  ETag, so repeat visits get cheap `304`s. Behind Cloudflare, add one Cache Rule (Caching → Cache Rules):
+  *URI path ends with `.wasm`* → **Eligible for cache**, Edge TTL **Use cache-control header**. Cloudflare already caches
+  `.js`, `.css` and fonts by default, and never caches the API (no file extension, `Authorization` header).
 
 ### Running tests
 

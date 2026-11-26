@@ -17,6 +17,7 @@ import com.frankegan.recipe_box.recipes.SharingService
 import com.frankegan.recipe_box.recipes.sharingRoutes
 import com.frankegan.recipe_box.recipes.recipeRoutes
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -26,7 +27,10 @@ import io.ktor.server.application.log
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.http.content.ETagProvider
 import io.ktor.server.http.content.staticResources
+import io.ktor.server.plugins.conditionalheaders.ConditionalHeaders
+import io.ktor.server.response.header
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.compression.Compression
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
@@ -38,6 +42,18 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.jdbc.Database
+
+/** Webpack names these by content hash (e.g. 658820f72b4617efb380.wasm), so a new build means a new name. */
+private val hashedFile = Regex("""(^|/)[0-9a-f]{16,}\.\w+$""")
+
+/**
+ * Cache rules for the web app's files, for browsers and for a CDN like Cloudflare.
+ * Content-hashed files never change, so they're kept for a year. Everything else
+ * (index.html, webApp.js, fonts) keeps its name across builds, so it's checked for
+ * changes on every visit, which costs only a 304 when nothing changed.
+ */
+fun webCacheControl(path: String): String =
+    if (hashedFile.containsMatchIn(path)) "public, max-age=31536000, immutable" else "public, no-cache"
 
 /** Thrown from services to send a specific status and message to the client. */
 class ApiException(val status: HttpStatusCode, override val message: String) : RuntimeException(message)
@@ -70,6 +86,8 @@ fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), p
     install(CallLogging)
     // The web app's Wasm and fonts are large; gzip shrinks them a lot.
     install(Compression)
+    // Answers If-None-Match with 304 Not Modified when a file's ETag hasn't changed.
+    install(ConditionalHeaders)
     install(StatusPages) {
         exception<ApiException> { call, e ->
             call.respond(e.status, ApiError(e.message))
@@ -89,6 +107,9 @@ fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), p
         // The web app: index.html at /, plus its scripts, Wasm and resources.
         staticResources("/", "web") {
             contentType { url -> if (url.path.endsWith(".wasm")) ContentType("application", "wasm") else null }
+            // With an ETag, a browser or CDN can ask "has this changed?" and get a cheap 304 back.
+            etag(ETagProvider.StrongSha256)
+            modify { url, call -> call.response.header(HttpHeaders.CacheControl, webCacheControl(url.path)) }
         }
         authRoutes(auth)
         recipeRoutes(RecipeService(db))
