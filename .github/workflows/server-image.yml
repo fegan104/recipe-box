@@ -1,8 +1,8 @@
 # On every merge to main: test the server, build its image with Jib (the web app is
-# bundled inside it), and push it to Google Artifact Registry tagged with the commit
-# SHA and "latest".
+# bundled inside it), push it to Google Artifact Registry tagged with the commit SHA
+# and "latest", then deploy that exact image to Cloud Run.
 # Setup (GCP project, registry, keyless auth): docs/ci-setup.md
-name: Server image
+name: Server image and deploy
 
 on:
   push:
@@ -71,6 +71,20 @@ jobs:
             docker push "$IMAGE:$tag"
           done
           echo "Pushed \`$IMAGE:${GITHUB_SHA::7}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy to Cloud Run
+        # Only the image changes; the service keeps its settings (secrets, one instance,
+        # CPU boost, runtime account). Skipped until GCP_RUN_SERVICE is set.
+        if: env.GCP_CONFIGURED == 'true' && vars.GCP_RUN_SERVICE != ''
+        run: |
+          gcloud run deploy "${{ vars.GCP_RUN_SERVICE }}" \
+            --image "$IMAGE:${GITHUB_SHA::7}" \
+            --region "${{ vars.GCP_REGION }}" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --quiet
+          URL=$(gcloud run services describe "${{ vars.GCP_RUN_SERVICE }}" --region "${{ vars.GCP_REGION }}" --project "${{ vars.GCP_PROJECT_ID }}" --format='value(status.url)')
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 "$URL/health"
+          echo "Deployed \`${GITHUB_SHA::7}\` to $URL" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Note when publishing is off
         if: env.GCP_CONFIGURED != 'true'

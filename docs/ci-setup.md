@@ -4,7 +4,7 @@ Two GitHub Actions run on every merge to `main`:
 
 | Workflow | What it does | Runs when these change |
 | --- | --- | --- |
-| [`server-image.yml`](../.github/workflows/server-image.yml) | Tests the server, builds its image with Jib, pushes it to Google Artifact Registry as `:<short sha>` and `:latest` | `server/`, `core/`, Gradle files |
+| [`server-image.yml`](../.github/workflows/server-image.yml) | Tests the server, builds its image with Jib, pushes it to Google Artifact Registry as `:<short sha>` and `:latest`, and deploys it to Cloud Run | `server/`, `core/`, `app/shared/`, `app/webApp/`, Gradle files |
 | [`android-internal.yml`](../.github/workflows/android-internal.yml) | Tests the app, builds a signed release bundle (`.aab`), uploads it to Play's **internal testing** track | `app/`, `core/`, Gradle files |
 
 Both can also be run by hand from the Actions tab (**Run workflow**).
@@ -74,6 +74,22 @@ echo "GCP_WORKLOAD_IDENTITY_PROVIDER=projects/$PROJECT_NUMBER/locations/global/w
 ```
 
 Add those five as **repository variables** (not secrets; none of them are sensitive).
+
+### Deploying from CI
+
+Once the Cloud Run service exists (the first deploy is by hand), let the publisher deploy it, and only it:
+
+```bash
+SERVICE=recipe-box
+RUNTIME_SA="recipe-box-runtime@$PROJECT_ID.iam.gserviceaccount.com"   # the account the service runs as
+gcloud run services add-iam-policy-binding "$SERVICE" --region="$REGION" \
+  --member="serviceAccount:$SA" --role=roles/run.developer
+gcloud iam service-accounts add-iam-policy-binding "$RUNTIME_SA" \
+  --member="serviceAccount:$SA" --role=roles/iam.serviceAccountUser
+```
+
+Then set the repository variable `GCP_RUN_SERVICE` to `recipe-box`. Each merge deploys the commit's image and
+checks `/health`; the service's other settings (secrets, max instances, CPU boost) stay as they are.
 
 ---
 
