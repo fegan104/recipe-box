@@ -31,6 +31,8 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     env:
+      # Until the Google Cloud setup in docs/ci-setup.md is done, only the tests run.
+      GCP_CONFIGURED: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_PROJECT_ID != '' }}
       IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/recipe-box-server
     steps:
       - uses: actions/checkout@v4
@@ -46,17 +48,21 @@ jobs:
         run: ./gradlew :server:test :core:jvmTest
 
       - name: Build image
+        if: env.GCP_CONFIGURED == 'true'
         # Jib's tasks don't support Gradle's configuration cache yet.
         run: ./gradlew :server:buildImage --no-configuration-cache
 
       - uses: google-github-actions/auth@v2
+        if: env.GCP_CONFIGURED == 'true'
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       - uses: google-github-actions/setup-gcloud@v2
+        if: env.GCP_CONFIGURED == 'true'
 
       - name: Push to Artifact Registry
+        if: env.GCP_CONFIGURED == 'true'
         run: |
           gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
           docker load --input server/build/jib-image.tar
@@ -65,3 +71,7 @@ jobs:
             docker push "$IMAGE:$tag"
           done
           echo "Pushed \`$IMAGE:${GITHUB_SHA::7}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Note when publishing is off
+        if: env.GCP_CONFIGURED != 'true'
+        run: echo "Tests passed. Image publishing skipped until the setup in docs/ci-setup.md is done." >> "$GITHUB_STEP_SUMMARY"

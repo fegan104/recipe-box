@@ -25,6 +25,9 @@ concurrency:
 jobs:
   upload:
     runs-on: ubuntu-latest
+    env:
+      # Until the Play setup in docs/ci-setup.md is done, only the tests run.
+      PLAY_CONFIGURED: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,23 +44,29 @@ jobs:
         run: ./gradlew :app:shared:testAndroidHostTest :core:jvmTest
 
       - name: Build signed bundle
+        if: env.PLAY_CONFIGURED == 'true'
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           RECIPE_BOX_SERVER_URL: ${{ vars.RECIPE_BOX_SERVER_URL }}
-          # Every upload needs a higher version code; 100+ leaves room for the first manual upload.
-          VERSION_CODE: ${{ github.run_number + 100 }}
         run: |
+          # Every upload needs a higher version code; 100+ leaves room for the first manual upload.
+          export VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           ./gradlew :app:androidApp:bundleRelease
           rm "$ANDROID_KEYSTORE_PATH"
 
       - uses: r0adkll/upload-google-play@v1
+        if: env.PLAY_CONFIGURED == 'true'
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.frankegan.recipe_box
           releaseFiles: app/androidApp/build/outputs/bundle/release/androidApp-release.aab
           track: internal
           status: completed
+
+      - name: Note when uploads are off
+        if: env.PLAY_CONFIGURED != 'true'
+        run: echo "Tests passed. Play upload skipped until the setup in docs/ci-setup.md is done." >> "$GITHUB_STEP_SUMMARY"
