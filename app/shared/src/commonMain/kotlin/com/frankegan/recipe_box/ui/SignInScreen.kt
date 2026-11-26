@@ -67,7 +67,7 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
         ) {
             Checkerboard(Modifier.padding(top = 24.dp))
             Text("Recipe Box", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(vertical = 24.dp))
-            val field = Modifier.fillMaxWidth().widthIn(max = 480.dp)
+            val field = Modifier.widthIn(max = 480.dp).fillMaxWidth()
             if (joining) {
                 KitchenTextField(invite, { invite = it }, field, label = { Text("Invite code") }, singleLine = true)
                 KitchenTextField(displayName, { displayName = it }, field, label = { Text("Your name") }, singleLine = true)

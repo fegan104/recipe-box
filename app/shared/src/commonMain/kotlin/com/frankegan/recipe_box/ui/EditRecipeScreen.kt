@@ -106,7 +106,7 @@ fun EditRecipeScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
-            Modifier.padding(padding).imePadding(),
+            Modifier.padding(padding).imePadding().readableWidth(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

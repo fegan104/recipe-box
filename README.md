@@ -56,7 +56,8 @@ Use the run configurations provided by the run widget in your IDE's toolbar. You
 - Android app: `./gradlew :app:androidApp:assembleDebug`. It talks to the server on your Mac at `http://10.0.2.2:8080` (the emulator's name for localhost), so start the server first.
 - Server: copy `.env.example` to `.env`, set `DATABASE_URL` to the JDBC connection string of a Neon dev branch, then run `ApplicationKt.main` from the IDE or `./gradlew :server:run`.
   On first start with an empty database the server logs an invite code; use it to register the first account. It stops working once anyone has signed up.
-- Web app (Kotlin/Wasm, current browsers only): `./gradlew :app:webApp:wasmJsBrowserDevelopmentRun`
+- Web app (Kotlin/Wasm, current browsers only): the server serves it. Run the server and open http://localhost:8080.
+  Its production build is bundled into the server's resources (and image), so after changing the app, restart the server to see it.
 
 ### Running tests
 
@@ -84,4 +85,4 @@ internal testing track. One-time setup (Google Cloud, Play Console, keys): [docs
 
 The app builds a printer-friendly page for a recipe at the servings you're viewing (`printPage` in
 `app/shared`), and on Android hands it to the system print dialog, where "Save as PDF" is one of the
-printers. It's all client-side; the server isn't involved. The web app doesn't print yet.
+printers. On the web it prints through a hidden frame and the browser's print dialog. It's all client-side; the server isn't involved.

@@ -16,6 +16,7 @@ import com.frankegan.recipe_box.recipes.RecipeService
 import com.frankegan.recipe_box.recipes.SharingService
 import com.frankegan.recipe_box.recipes.sharingRoutes
 import com.frankegan.recipe_box.recipes.recipeRoutes
+import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -25,7 +26,9 @@ import io.ktor.server.application.log
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.http.content.staticResources
 import io.ktor.server.plugins.calllogging.CallLogging
+import io.ktor.server.plugins.compression.Compression
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
@@ -65,6 +68,8 @@ fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), p
         json(Json { ignoreUnknownKeys = true })
     }
     install(CallLogging)
+    // The web app's Wasm and fonts are large; gzip shrinks them a lot.
+    install(Compression)
     install(StatusPages) {
         exception<ApiException> { call, e ->
             call.respond(e.status, ApiError(e.message))
@@ -81,6 +86,10 @@ fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), p
 
     routing {
         get("/health") { call.respondText("ok") }
+        // The web app: index.html at /, plus its scripts, Wasm and resources.
+        staticResources("/", "web") {
+            contentType { url -> if (url.path.endsWith(".wasm")) ContentType("application", "wasm") else null }
+        }
         authRoutes(auth)
         recipeRoutes(RecipeService(db))
         sharingRoutes(SharingService(db))

@@ -1,5 +1,6 @@
-# On every merge to main: test the server, build its image with Jib, and push it
-# to Google Artifact Registry tagged with the commit SHA and "latest".
+# On every merge to main: test the server, build its image with Jib (the web app is
+# bundled inside it), and push it to Google Artifact Registry tagged with the commit
+# SHA and "latest".
 # Setup (GCP project, registry, keyless auth): docs/ci-setup.md
 name: Server image
 
@@ -9,6 +10,9 @@ on:
     paths:
       - "server/**"
       - "core/**"
+      - "app/shared/**"
+      - "app/webApp/**"
+      - "kotlin-js-store/**"
       - "gradle/**"
       - "*.gradle.kts"
       - "gradle.properties"

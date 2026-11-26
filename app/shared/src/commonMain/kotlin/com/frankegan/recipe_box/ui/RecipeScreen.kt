@@ -173,7 +173,7 @@ private fun RecipeDetails(
     val uriHandler = LocalUriHandler.current
     val edge = 20.dp
 
-    LazyColumn(modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(modifier.readableWidth(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Column(Modifier.padding(horizontal = edge).padding(top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(content.title, style = MaterialTheme.typography.displaySmall)
