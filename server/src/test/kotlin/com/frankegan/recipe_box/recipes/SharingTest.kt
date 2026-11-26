@@ -2,6 +2,7 @@ package com.frankegan.recipe_box.recipes
 
 import com.frankegan.recipe_box.TestDatabase
 import com.frankegan.recipe_box.TestUser
+import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.Invite
 import com.frankegan.recipe_box.model.JoinRequest
 import com.frankegan.recipe_box.model.RecipeBox
@@ -116,5 +117,35 @@ class SharingTest {
         val jordan = signUp(s.db, "jordan")
         jordan.client.join(code)
         assertEquals(HttpStatusCode.Forbidden, s.sam.client.delete("/boxes/${s.box.id}/members/${jordan.id}").status)
+    }
+
+    @Test
+    fun appInvitesCreateAnAccountWithoutJoiningABox() = sharingTest { s ->
+        val invite = s.sam.client.post("/invites").body<Invite>()
+        assertEquals(null, invite.boxId)
+        val newcomer = createClient { install(ContentNegotiation) { json() } }
+        for (name in listOf("jordan", "casey")) { // reusable, like box codes
+            val registered = newcomer.post("/auth/register") {
+                contentType(ContentType.Application.Json)
+                setBody(RegisterRequest(invite.code, name, name.replaceFirstChar { it.uppercase() }, "password123"))
+            }
+            assertEquals(HttpStatusCode.Created, registered.status)
+        }
+        // Neither newcomer joined Alex's box; each only has a box of their own.
+        assertEquals(listOf("Alex"), s.alex.client.get("/boxes/${s.box.id}/members").body<List<User>>().map { it.displayName })
+    }
+
+    @Test
+    fun appInvitesCantBeUsedToJoinABox() = sharingTest { s ->
+        val code = s.alex.client.post("/invites").body<Invite>().code
+        val response = s.sam.client.post("/invites/join") { setBody(JoinRequest(code)) }
+        assertEquals(HttpStatusCode.BadRequest, response.status)
+        assertEquals("That code is for creating an account, not joining a box.", response.body<ApiError>().message)
+    }
+
+    @Test
+    fun onlySignedInPeopleCanMakeAppInvites() = sharingTest { _ ->
+        val stranger = createClient { install(ContentNegotiation) { json() } }
+        assertEquals(HttpStatusCode.Unauthorized, stranger.post("/invites").status)
     }
 }

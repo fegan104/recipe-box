@@ -25,6 +25,10 @@ fun Route.sharingRoutes(sharing: SharingService) = authenticate(AUTH_SESSION) {
         call.respond(HttpStatusCode.NoContent)
     }
     // The code goes in the body, not the URL, so it stays out of request logs.
+    /** An invite to the app: creates an account without joining a box. */
+    post("/invites") {
+        call.respond(HttpStatusCode.Created, sharing.createAppInvite(call.userId))
+    }
     rateLimit(SIGN_IN_LIMIT) {
         post("/invites/join") {
             call.respond(sharing.join(call.userId, call.receive<JoinRequest>().code))

@@ -29,11 +29,14 @@ import com.frankegan.recipe_box.data.RecipeBoxApi
 import com.frankegan.recipe_box.model.RecipeBox
 import kotlinx.coroutines.launch
 
-/** Makes an invite code for [box] and offers to share it, like handing over a recipe card. */
+/**
+ * Makes an invite code and offers to share it, like handing over a recipe card.
+ * With a [box], the code also adds people to it; without one, it only creates an account.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InviteDialog(api: RecipeBoxApi, box: RecipeBox, onDismiss: () -> Unit) {
-    val invite = rememberLoadable(box.id) { api.createInvite(box.id) }
+fun InviteDialog(api: RecipeBoxApi, box: RecipeBox?, onDismiss: () -> Unit) {
+    val invite = rememberLoadable(box?.id) { if (box != null) api.createInvite(box.id) else api.createAppInvite() }
     val share = rememberShare()
     val code = invite.value?.code
     ModalBottomSheet(
@@ -45,7 +48,7 @@ fun InviteDialog(api: RecipeBoxApi, box: RecipeBox, onDismiss: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("INVITE TO ${box.name.uppercase()}", style = MaterialTheme.typography.labelLarge)
+            Text("INVITE TO ${(box?.name ?: "Recipe Box").uppercase()}", style = MaterialTheme.typography.labelLarge)
             // The code on a little card with a checkerboard edge.
             Column(Modifier.fillMaxWidth().border(1.5.dp, MaterialTheme.colorScheme.outline)) {
                 Checkerboard(square = 5.dp)
@@ -57,7 +60,11 @@ fun InviteDialog(api: RecipeBoxApi, box: RecipeBox, onDismiss: () -> Unit) {
                 )
             }
             Text(
-                "Anyone with this code can join for the next week. New people enter it when they create an account; people who already have one use “Join a box”.",
+                if (box != null) {
+                    "Anyone with this code can join for the next week. New people enter it when they create an account; people who already have one use “Join a box”."
+                } else {
+                    "Anyone with this code can create an account for the next week. They'll start with an empty box of their own and won't see any of yours."
+                },
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -65,7 +72,12 @@ fun InviteDialog(api: RecipeBoxApi, box: RecipeBox, onDismiss: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 if (code != null && share != null) {
                     Button(
-                        onClick = { share("Join my recipe box “${box.name}” in Recipe Box with invite code $code") },
+                        onClick = {
+                            share(
+                                if (box != null) "Join my recipe box “${box.name}” in Recipe Box with invite code $code"
+                                else "Join me on Recipe Box! Create an account with invite code $code",
+                            )
+                        },
                         shape = MaterialTheme.shapes.small,
                     ) { Text("Share code") }
                 }

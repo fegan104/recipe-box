@@ -56,9 +56,12 @@ data class BoxRequest(val name: String)
 @Serializable
 data class CopyRecipeRequest(val boxId: String)
 
-/** A code that adds whoever uses it to a box, until [expiresAt] (ISO-8601). */
+/**
+ * An invite code, valid until [expiresAt] (ISO-8601). With a [boxId] it also adds whoever
+ * uses it to that box; without one it only lets someone create an account.
+ */
 @Serializable
-data class Invite(val code: String, val boxId: String, val expiresAt: String)
+data class Invite(val code: String, val boxId: String? = null, val expiresAt: String)
 
 @Serializable
 data class JoinRequest(val code: String)

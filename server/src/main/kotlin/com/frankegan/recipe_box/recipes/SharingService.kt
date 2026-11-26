@@ -45,13 +45,27 @@ class SharingService(
         Invite(InviteCodes.display(code), boxId.toString(), (now + inviteLifetime).toString())
     }
 
+    /** A code that lets someone create an account, without joining any box. Anyone signed in can make one. */
+    suspend fun createAppInvite(userId: UUID): Invite = db.query {
+        val now = clock.instant()
+        val code = InviteCodes.generate()
+        Invites.insert {
+            it[token] = code
+            it[createdBy] = userId
+            it[createdAt] = now
+            it[expiresAt] = now + inviteLifetime
+        }
+        Invite(InviteCodes.display(code), boxId = null, expiresAt = (now + inviteLifetime).toString())
+    }
+
     /** Adds the user to the invite's box. Joining a box you're already in is fine. */
     suspend fun join(userId: UUID, code: String): RecipeBox = db.query {
-        val boxId = Invites.selectAll()
+        val invite = Invites.selectAll()
             .where { (Invites.token eq InviteCodes.normalize(code)) and (Invites.expiresAt greater clock.instant()) }
             .singleOrNull()
-            ?.get(Invites.boxId)
             ?: throw ApiException(HttpStatusCode.NotFound, "That invite code isn't valid or has expired.")
+        val boxId = invite[Invites.boxId]
+            ?: throw ApiException(HttpStatusCode.BadRequest, "That code is for creating an account, not joining a box.")
         BoxMembers.insertIgnore {
             it[BoxMembers.boxId] = boxId
             it[BoxMembers.userId] = userId

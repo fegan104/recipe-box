@@ -50,9 +50,10 @@ object BoxMembers : Table("box_members") {
 }
 
 /**
- * Invite codes. A code adds whoever uses it to [boxId], and anyone can use it
- * until it expires. The one code without a box is the first-run invite, which
- * only works while there are no users.
+ * Invite codes; anyone can use one until it expires. A code with a [boxId] adds
+ * whoever uses it to that box. A code without one, made by a user, only creates an
+ * account (an "invite to the app"). The code with neither a box nor a creator is
+ * the first-run invite, which only works while there are no users.
  */
 object Invites : Table("invites") {
     /** Normalized code: uppercase letters and digits, no dash. */

@@ -65,8 +65,9 @@ class AuthService(
             val invite = Invites.selectAll()
                 .where { (Invites.token eq InviteCodes.normalize(request.inviteCode)) and (Invites.expiresAt greater now) }
                 .singleOrNull()
-            // The first-run invite has no box and stops working once someone has signed up.
-            if (invite == null || (invite[Invites.boxId] == null && Users.selectAll().any())) {
+            // The first-run invite (no box, made by no one) stops working once someone has signed up.
+            val firstRun = invite != null && invite[Invites.boxId] == null && invite[Invites.createdBy] == null
+            if (invite == null || (firstRun && Users.selectAll().any())) {
                 throw ApiException(HttpStatusCode.Forbidden, "That invite code isn't valid or has expired.")
             }
             if (Users.selectAll().where { Users.username eq username }.any()) {
@@ -144,7 +145,8 @@ class AuthService(
     suspend fun bootstrapInvite(): String? = db.query {
         if (Users.selectAll().any()) return@query null
         val now = clock.instant()
-        Invites.deleteWhere { boxId.isNull() }
+        // Replace only earlier first-run invites; app invites made by people are left alone.
+        Invites.deleteWhere { boxId.isNull() and createdBy.isNull() }
         val code = InviteCodes.generate()
         Invites.insert {
             it[token] = code

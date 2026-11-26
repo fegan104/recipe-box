@@ -54,6 +54,7 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
     val scope = rememberCoroutineScope()
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
+    var inviting by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -61,7 +62,10 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
                 title = { Text("Recipe boxes") },
                 actions = {
                     IconButton(onClick = onSearch) { Icon(Res.drawable.search, "Search all boxes") }
-                    OverflowMenu(MenuItem("Join a box") { joining = true }, MenuItem("Sign out ${user.displayName}") { onSignOut() })
+                    OverflowMenu(
+                        MenuItem("Join a box") { joining = true },
+                        MenuItem("Invite someone to Recipe Box") { inviting = true },
+                        MenuItem("Sign out ${user.displayName}") { onSignOut() })
                 },
             )
         },
@@ -92,6 +96,7 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
         }
     }
 
+    if (inviting) InviteDialog(api, box = null, onDismiss = { inviting = false })
     if (joining) {
         TextDialog(
             title = "Join a box",

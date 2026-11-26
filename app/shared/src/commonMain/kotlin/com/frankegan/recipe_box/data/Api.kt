@@ -75,6 +75,8 @@ class RecipeBoxApi(
     suspend fun deleteBox(boxId: String): Unit = send { delete("boxes/$boxId") }
 
     suspend fun createInvite(boxId: String): Invite = send { post("boxes/$boxId/invites") }
+    /** A code that lets someone create an account without joining a box. */
+    suspend fun createAppInvite(): Invite = send { post("invites") }
     suspend fun join(code: String): RecipeBox = send { post("invites/join") { setBody(JoinRequest(code)) } }
     suspend fun members(boxId: String): List<User> = send { get("boxes/$boxId/members") }
     /** Removes someone from a box; pass your own id to leave it. */
