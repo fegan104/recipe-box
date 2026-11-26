@@ -21,7 +21,7 @@ data class Ingredient(
 data class RecipeContent(
     val title: String,
     val description: String? = null,
-    /** How many servings the recipe makes as written. */
+    /** The recipe's yield as written: how many it serves or makes. Shown as "Yield". */
     val servings: Int,
     val prepMinutes: Int? = null,
     val cookMinutes: Int? = null,

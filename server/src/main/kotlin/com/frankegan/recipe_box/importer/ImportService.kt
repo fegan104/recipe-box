@@ -30,7 +30,7 @@ class ImportService(
 ) {
     companion object {
         /** Bump when the prompt or schema changes so cached drafts are parsed again. */
-        const val PARSER_VERSION = 2
+        const val PARSER_VERSION = 3
         private const val MAX_TEXT = 30_000
     }
 

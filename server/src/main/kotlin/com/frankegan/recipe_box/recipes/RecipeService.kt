@@ -142,7 +142,7 @@ private fun RecipeContent.validated(): RecipeContent {
     )
     fun invalid(message: String): Nothing = throw ApiException(HttpStatusCode.BadRequest, message)
     if (clean.title.isEmpty() || clean.title.length > 200) invalid("Title must be 1–200 characters.")
-    if (clean.servings !in 1..1000) invalid("Servings must be between 1 and 1000.")
+    if (clean.servings !in 1..1000) invalid("Yield must be between 1 and 1000.")
     if ((clean.prepMinutes ?: 0) < 0 || (clean.cookMinutes ?: 0) < 0) invalid("Times can't be negative.")
     if (clean.ingredients.any { (it.quantity ?: 1.0) <= 0 || (it.quantityMax ?: Double.MAX_VALUE) < (it.quantity ?: 0.0) }) {
         invalid("Ingredient amounts must be positive.")

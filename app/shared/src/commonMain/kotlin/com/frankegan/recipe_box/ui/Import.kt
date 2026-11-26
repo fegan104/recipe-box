@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,7 +77,7 @@ fun NewRecipeDialog(api: RecipeBoxApi, boxId: String, onTypeIt: () -> Unit, onIm
                     ImportProgress()
                 } else {
                     Text("Paste a link to a recipe, or the recipe itself, and it'll be filled in for you to check.")
-                    OutlinedTextField(
+                    KitchenTextField(
                         input, { input = it },
                         Modifier.fillMaxWidth().heightIn(min = 120.dp),
                         label = { Text("Link or recipe text") },

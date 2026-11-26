@@ -11,7 +11,7 @@ import com.frankegan.recipe_box.model.scaledBy
 fun printPage(recipe: RecipeContent, servings: Int = recipe.servings): String {
     val factor = servings.toDouble() / recipe.servings
     val meta = listOfNotNull(
-        if (servings == recipe.servings) "Serves $servings" else "Serves $servings (scaled from ${recipe.servings})",
+        if (servings == recipe.servings) "Yield $servings" else "Yield $servings (scaled from ${recipe.servings})",
         recipe.prepMinutes?.let { "Prep ${formatMinutes(it)}" },
         recipe.cookMinutes?.let { "Cook ${formatMinutes(it)}" },
     ).joinToString(" · ")

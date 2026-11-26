@@ -1,6 +1,8 @@
 package com.frankegan.recipe_box.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,9 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -58,6 +60,8 @@ fun EditRecipeScreen(
         mutableStateOf((recipe?.content ?: draft)?.let { RecipeForm.from(it) } ?: RecipeForm())
     }
     var saving by remember { mutableStateOf(false) }
+    /** The ingredient open in the sheet; the list's size means a new one. */
+    var editingIngredient by rememberSaveable { mutableStateOf<Int?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -110,7 +114,7 @@ fun EditRecipeScreen(
             item { Field("Description", form.description, singleLine = false) { form = form.copy(description = it) } }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field("Servings", form.servings, Modifier.weight(1f), KeyboardType.Number) { form = form.copy(servings = it) }
+                    Field("Yield", form.servings, Modifier.weight(1f), KeyboardType.Number) { form = form.copy(servings = it) }
                     Field("Prep (min)", form.prepMinutes, Modifier.weight(1f), KeyboardType.Number) { form = form.copy(prepMinutes = it) }
                     Field("Cook (min)", form.cookMinutes, Modifier.weight(1f), KeyboardType.Number) { form = form.copy(cookMinutes = it) }
                 }
@@ -119,15 +123,16 @@ fun EditRecipeScreen(
 
             item { Heading("Ingredients") }
             itemsIndexed(form.ingredients, key = { _, row -> row.key }) { index, row ->
-                fun update(changed: IngredientRow) { form = form.copy(ingredients = form.ingredients.replaced(index, changed)) }
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field("Amount", row.amount, Modifier.width(96.dp)) { update(row.copy(amount = it)) }
-                    Field("Unit", row.unit, Modifier.width(80.dp)) { update(row.copy(unit = it)) }
-                    Field("Ingredient", row.item, Modifier.weight(1f), singleLine = false) { update(row.copy(item = it)) }
-                    RemoveButton { form = form.copy(ingredients = form.ingredients.removed(index)) }
+                Column(Modifier.fillMaxWidth().clickable { editingIngredient = index }) {
+                    IngredientLine(
+                        item = row.item,
+                        amount = listOf(row.amount, row.unit).filter { it.isNotBlank() }.joinToString(" "),
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
-            item { AddButton("Add ingredient") { form = form.copy(ingredients = form.ingredients + IngredientRow()) } }
+            item { AddButton("Add ingredient") { editingIngredient = form.ingredients.size } }
 
             item { Heading("Steps") }
             itemsIndexed(form.steps, key = { _, row -> row.key }) { index, row ->
@@ -141,6 +146,19 @@ fun EditRecipeScreen(
             item { AddButton("Add step") { form = form.copy(steps = form.steps + StepRow()) } }
         }
     }
+
+    editingIngredient?.let { index ->
+        val existing = form.ingredients.getOrNull(index)
+        IngredientSheet(
+            initial = existing,
+            onSave = { row ->
+                form = form.copy(ingredients = if (existing == null) form.ingredients + row else form.ingredients.replaced(index, row))
+                editingIngredient = null
+            },
+            onRemove = existing?.let { { form = form.copy(ingredients = form.ingredients.removed(index)); editingIngredient = null } },
+            onDismiss = { editingIngredient = null },
+        )
+    }
 }
 
 @Composable
@@ -151,7 +169,7 @@ private fun Field(
     keyboard: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true,
     onChange: (String) -> Unit,
-) = OutlinedTextField(
+) = KitchenTextField(
     value = value,
     onValueChange = onChange,
     modifier = modifier,

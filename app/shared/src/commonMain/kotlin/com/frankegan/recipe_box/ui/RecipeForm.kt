@@ -23,14 +23,14 @@ data class RecipeForm(
     val prepMinutes: String = "",
     val cookMinutes: String = "",
     val sourceUrl: String = "",
-    val ingredients: List<IngredientRow> = listOf(IngredientRow()),
+    val ingredients: List<IngredientRow> = emptyList(),
     val steps: List<StepRow> = listOf(StepRow()),
 ) {
     /** The recipe, or a failure whose message says what to fix. Empty rows are dropped. */
     fun toContent(): Result<RecipeContent> = runCatching {
         require(title.isNotBlank()) { "Give the recipe a title." }
         val servingCount = servings.trim().toIntOrNull()
-        require(servingCount != null && servingCount > 0) { "Servings must be a whole number." }
+        require(servingCount != null && servingCount > 0) { "Yield must be a whole number." }
         RecipeContent(
             title = title.trim(),
             description = description.trim().ifEmpty { null },

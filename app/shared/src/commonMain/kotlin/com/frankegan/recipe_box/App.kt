@@ -1,9 +1,5 @@
 package com.frankegan.recipe_box
 
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +21,7 @@ import com.frankegan.recipe_box.ui.BoxScreen
 import com.frankegan.recipe_box.ui.BoxesScreen
 import com.frankegan.recipe_box.ui.EditRecipeScreen
 import com.frankegan.recipe_box.ui.ImportSharedScreen
+import com.frankegan.recipe_box.ui.KitchenTheme
 import com.frankegan.recipe_box.ui.RecipeScreen
 import com.frankegan.recipe_box.ui.SignInScreen
 import kotlinx.coroutines.launch
@@ -85,13 +82,12 @@ class AppViewModel(serverUrl: String, private val store: SessionStore) : ViewMod
 
 @Composable
 fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = null, onSharedTextUsed: () -> Unit = {}) {
-    val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
-    MaterialTheme(colorScheme = colors) {
+    KitchenTheme {
         val app = viewModel { AppViewModel(serverUrl, sessionStore) }
         val session = app.session
         if (session == null) {
             SignInScreen(app.api, onSignedIn = app::signedIn)
-            return@MaterialTheme
+            return@KitchenTheme
         }
 
         // Something shared from another app (like a recipe link from Chrome) waits until you're signed in.

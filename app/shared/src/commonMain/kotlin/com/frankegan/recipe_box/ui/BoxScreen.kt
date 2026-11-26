@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +76,8 @@ fun BoxScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
+                modifier = Modifier.flatOutline(),
+                elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                 onClick = { adding = true },
                 icon = { Icon(Res.drawable.add, null) },
                 text = { Text("New recipe") },
@@ -143,10 +146,10 @@ fun BoxScreen(
     }
 }
 
-/** "Serves 4 · 45 min" */
+/** "Yield 4 · 45 min" */
 fun RecipeContent.summary(): String {
     val minutes = listOfNotNull(prepMinutes, cookMinutes).takeIf { it.isNotEmpty() }?.sum()
-    return listOfNotNull("Serves $servings", minutes?.let { formatMinutes(it) }).joinToString(" · ")
+    return listOfNotNull("Yield $servings", minutes?.let { formatMinutes(it) }).joinToString(" · ")
 }
 
 fun formatMinutes(minutes: Int): String = when {

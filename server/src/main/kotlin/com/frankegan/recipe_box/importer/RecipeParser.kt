@@ -10,12 +10,14 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
@@ -43,16 +45,15 @@ class GeminiRecipeParser(
     },
 ) : RecipeParser {
     override suspend fun parse(source: String): RecipeContent {
-        val response = try {
-            client.post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent") {
-                header("x-goog-api-key", apiKey)
-                contentType(ContentType.Application.Json)
-                setBody(request(source))
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw ApiException(HttpStatusCode.BadGateway, "Couldn't reach the recipe reader.")
+        var response = send(source)
+        // Gemini sometimes answers "busy" (429/5xx) for a moment; wait and try again a couple of times.
+        for (delayMillis in listOf(1_000L, 3_000L)) {
+            if (response.status.value != 429 && response.status.value < 500) break
+            delay(delayMillis)
+            response = send(source)
+        }
+        if (response.status.value == 429 || response.status.value >= 500) {
+            throw ApiException(HttpStatusCode.ServiceUnavailable, "The recipe reader is busy right now. Try again in a minute.")
         }
         if (!response.status.isSuccess()) {
             throw ApiException(HttpStatusCode.BadGateway, "The recipe reader failed (${response.status.value}).")
@@ -64,6 +65,18 @@ class GeminiRecipeParser(
         return runCatching { lenientJson.decodeFromString<RecipeContent>(text) }.getOrElse {
             throw ApiException(HttpStatusCode.BadGateway, "The recipe reader returned something unreadable.")
         }
+    }
+
+    private suspend fun send(source: String): HttpResponse = try {
+        client.post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent") {
+            header("x-goog-api-key", apiKey)
+            contentType(ContentType.Application.Json)
+            setBody(request(source))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw ApiException(HttpStatusCode.BadGateway, "Couldn't reach the recipe reader.")
     }
 
     private fun request(source: String) = buildJsonObject {
@@ -92,7 +105,8 @@ class GeminiRecipeParser(
             Extract the one main recipe. Ignore ads, stories, comments and navigation.
             - title: the recipe's name. If there is no recipe at all, return an empty title.
             - description: the recipe's own short description, or null if it has none. Never write one yourself.
-            - servings: how many people it serves as a whole number; estimate 4 if unknown.
+            - servings: the recipe's yield as a whole number: how many it serves, or how many it makes
+              ("makes 2 dozen cookies" is 24). Estimate 4 if it doesn't say.
             - prepMinutes / cookMinutes: whole minutes, or null if not given.
             - ingredients: one entry per line, in order. quantity is a decimal number
               ("1 1/2" is 1.5, "½" is 0.5); for a range like "2-3" use quantity 2 and quantityMax 3.

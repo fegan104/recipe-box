@@ -19,7 +19,7 @@ class PrintPageTest {
     @Test
     fun printsTheRecipeAsWritten() {
         val html = printPage(recipe)
-        assertTrue("<p class=\"meta\">Serves 4 · Prep 10 min</p>" in html)
+        assertTrue("<p class=\"meta\">Yield 4 · Prep 10 min</p>" in html)
         assertTrue("<li>½ lb macaroni</li>" in html)
         assertTrue("<li>salt to taste</li>" in html)
         assertTrue("<li>Boil.</li>" in html)
@@ -29,7 +29,7 @@ class PrintPageTest {
     @Test
     fun printsScaledAmounts() {
         val html = printPage(recipe, servings = 8)
-        assertTrue("Serves 8 (scaled from 4)" in html)
+        assertTrue("Yield 8 (scaled from 4)" in html)
         assertTrue("<li>1 lb macaroni</li>" in html)
     }
 

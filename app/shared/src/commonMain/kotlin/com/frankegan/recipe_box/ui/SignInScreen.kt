@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,14 +65,15 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Recipe Box", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(vertical = 32.dp))
+            Checkerboard(Modifier.padding(top = 24.dp))
+            Text("Recipe Box", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(vertical = 24.dp))
             val field = Modifier.fillMaxWidth().widthIn(max = 480.dp)
             if (joining) {
-                OutlinedTextField(invite, { invite = it }, field, label = { Text("Invite code") }, singleLine = true)
-                OutlinedTextField(displayName, { displayName = it }, field, label = { Text("Your name") }, singleLine = true)
+                KitchenTextField(invite, { invite = it }, field, label = { Text("Invite code") }, singleLine = true)
+                KitchenTextField(displayName, { displayName = it }, field, label = { Text("Your name") }, singleLine = true)
             }
-            OutlinedTextField(username, { username = it }, field, label = { Text("Username") }, singleLine = true)
-            OutlinedTextField(
+            KitchenTextField(username, { username = it }, field, label = { Text("Username") }, singleLine = true)
+            KitchenTextField(
                 password, { password = it }, field,
                 label = { Text("Password") },
                 singleLine = true,
@@ -81,7 +81,12 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             )
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(onClick = { submit() }, enabled = !busy && username.isNotBlank() && password.isNotEmpty(), modifier = field) {
+            Button(
+                onClick = { submit() },
+                enabled = !busy && username.isNotBlank() && password.isNotEmpty(),
+                modifier = field,
+                shape = MaterialTheme.shapes.small,
+            ) {
                 Text(if (joining) "Create account" else "Sign in")
             }
             TextButton(onClick = { joining = !joining; error = null }) {
