@@ -9,8 +9,15 @@ import com.frankegan.recipe_box.db.requireMember
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
+import com.frankegan.recipe_box.model.RecipeSearchResult
 import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.JoinType
+import org.jetbrains.exposed.v1.core.LikePattern
+import org.jetbrains.exposed.v1.core.TextColumnType
+import org.jetbrains.exposed.v1.core.castTo
+import org.jetbrains.exposed.v1.core.compoundAnd
+import org.jetbrains.exposed.v1.core.compoundOr
+import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -76,6 +83,40 @@ class RecipeService(private val db: Database, private val clock: Clock = Clock.s
             .map { it.toRecipe() }
     }
 
+    /**
+     * Recipes in the user's boxes (or just [boxId]) matching every word of [query]
+     * somewhere in the title, description, ingredients or steps. Title matches come first.
+     */
+    suspend fun search(userId: UUID, query: String, boxId: UUID?): List<RecipeSearchResult> {
+        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(8)
+        if (words.isEmpty()) return emptyList()
+        return db.query {
+            if (boxId != null) requireMember(userId, boxId)
+            val searchable = listOf(
+                Recipes.title.lowerCase(),
+                Recipes.description.lowerCase(),
+                Recipes.ingredients.castTo(TextColumnType()).lowerCase(),
+                Recipes.steps.castTo(TextColumnType()).lowerCase(),
+            )
+            val matchesEveryWord = words
+                .map { word -> searchable.map { it like containing(word) }.compoundOr() }
+                .compoundAnd()
+            Recipes.join(BoxMembers, JoinType.INNER, Recipes.boxId, BoxMembers.boxId)
+                .join(RecipeBoxes, JoinType.INNER, Recipes.boxId, RecipeBoxes.id)
+                .selectAll()
+                .where {
+                    val mine = BoxMembers.userId eq userId
+                    val scoped = if (boxId != null) mine and (Recipes.boxId eq boxId) else mine
+                    scoped and matchesEveryWord
+                }
+                .limit(100)
+                .map { RecipeSearchResult(it.toRecipe(), it[RecipeBoxes.name]) }
+                .sortedWith(compareBy<RecipeSearchResult> { result ->
+                    words.count { it !in result.recipe.content.title.lowercase() }
+                }.thenBy { it.recipe.content.title.lowercase() })
+        }
+    }
+
     suspend fun recipe(userId: UUID, recipeId: UUID): Recipe = db.query { requireRecipe(userId, recipeId).toRecipe() }
 
     suspend fun createRecipe(userId: UUID, boxId: UUID, content: RecipeContent): Recipe = db.query {
@@ -124,6 +165,10 @@ class RecipeService(private val db: Database, private val clock: Clock = Clock.s
             .singleOrNull()
             ?: throw ApiException(HttpStatusCode.NotFound, "Recipe not found.")
 }
+
+/** "%word%", with any % or _ the user typed matched literally rather than as wildcards. */
+private fun containing(word: String): LikePattern =
+    LikePattern.ofLiteral(word).let { LikePattern("%${it.pattern}%", it.escapeChar) }
 
 private fun validBoxName(name: String): String =
     name.trim().takeIf { it.length in 1..100 }

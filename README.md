@@ -23,6 +23,7 @@ a Ktor server with Postgres sits behind them.
 | `PUT` / `DELETE` | `/boxes/{id}` | Bearer | Rename (any member) / delete (owner only) |
 | `GET` / `POST` | `/boxes/{id}/recipes` | Bearer | A box's recipes / add one |
 | `GET` / `PUT` / `DELETE` | `/recipes/{id}` | Bearer | Read, edit or delete a recipe |
+| `GET` | `/search?q=…&boxId=…` | Bearer | Recipes in your boxes (or one box) matching every word, in title, description, ingredients or steps |
 | `POST` | `/recipes/{id}/copy` | Bearer | Copy into another of your boxes (`{"boxId": …}`) |
 | `POST` | `/boxes/{id}/invites` | Bearer | Make an invite code for a box (any member; valid 7 days, reusable) |
 | `POST` | `/invites/join` | Bearer | Join a box with a code (`{"code": …}`) |

@@ -23,6 +23,7 @@ import com.frankegan.recipe_box.ui.EditRecipeScreen
 import com.frankegan.recipe_box.ui.ImportSharedScreen
 import com.frankegan.recipe_box.ui.KitchenTheme
 import com.frankegan.recipe_box.ui.RecipeScreen
+import com.frankegan.recipe_box.ui.SearchScreen
 import com.frankegan.recipe_box.ui.ShoppingScreen
 import com.frankegan.recipe_box.ui.SignInScreen
 import com.frankegan.recipe_box.ui.SyncBrowserHistory
@@ -37,6 +38,8 @@ sealed interface Screen {
     data class RecipeDetail(val recipeId: String, val notice: String? = null) : Screen
     /** [recipe] is null when creating a new recipe in [boxId], starting from [draft] if it was imported. */
     data class EditRecipe(val boxId: String, val recipe: Recipe?, val draft: RecipeContent? = null) : Screen
+    /** Search recipes in all your boxes, or only in [box]. */
+    data class Search(val box: RecipeBox?) : Screen
     /** A box's shared shopping list. */
     data class Shopping(val box: RecipeBox) : Screen
     /** Text shared from another app, waiting for the user to pick a box. */
@@ -109,6 +112,7 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
                 api = app.api,
                 user = session.user,
                 onOpen = { app.open(Screen.Box(it)) },
+                onSearch = { app.open(Screen.Search(box = null)) },
                 onSignOut = app::signOut,
             )
             is Screen.Box -> BoxScreen(
@@ -120,6 +124,7 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
                 onImported = { app.imported(screen.box.id, it) },
                 onRenamed = { app.replace(Screen.Box(it)) },
                 onShopping = { app.open(Screen.Shopping(screen.box)) },
+                onSearch = { app.open(Screen.Search(screen.box)) },
                 onBack = app::back,
             )
             is Screen.RecipeDetail -> RecipeScreen(
@@ -138,6 +143,12 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
                     app.back()
                     if (screen.recipe == null) app.open(Screen.RecipeDetail(saved.id))
                 },
+                onBack = app::back,
+            )
+            is Screen.Search -> SearchScreen(
+                api = app.api,
+                box = screen.box,
+                onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
                 onBack = app::back,
             )
             is Screen.Shopping -> ShoppingScreen(api = app.api, box = screen.box, onBack = app::back)

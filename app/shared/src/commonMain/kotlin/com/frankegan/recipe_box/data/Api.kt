@@ -11,6 +11,7 @@ import com.frankegan.recipe_box.model.JoinRequest
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
+import com.frankegan.recipe_box.model.RecipeSearchResult
 import com.frankegan.recipe_box.model.RegisterRequest
 import com.frankegan.recipe_box.model.ReorderShoppingItems
 import com.frankegan.recipe_box.model.SessionResponse
@@ -78,6 +79,10 @@ class RecipeBoxApi(
     suspend fun members(boxId: String): List<User> = send { get("boxes/$boxId/members") }
     /** Removes someone from a box; pass your own id to leave it. */
     suspend fun removeMember(boxId: String, userId: String): Unit = send { delete("boxes/$boxId/members/$userId") }
+
+    /** Recipes matching [query] in all your boxes, or only in [boxId]. */
+    suspend fun search(query: String, boxId: String? = null): List<RecipeSearchResult> =
+        send { get("search") { parameter("q", query); boxId?.let { parameter("boxId", it) } } }
 
     suspend fun recipes(boxId: String): List<Recipe> = send { get("boxes/$boxId/recipes") }
     suspend fun recipe(recipeId: String): Recipe = send { get("recipes/$recipeId") }

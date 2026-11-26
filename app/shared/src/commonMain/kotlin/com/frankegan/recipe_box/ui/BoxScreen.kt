@@ -42,6 +42,7 @@ import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
 import recipe_box.app.shared.generated.resources.Res
 import recipe_box.app.shared.generated.resources.add
+import recipe_box.app.shared.generated.resources.search
 import recipe_box.app.shared.generated.resources.shopping_cart
 
 /** The recipes in one box. */
@@ -56,6 +57,7 @@ fun BoxScreen(
     onImported: (ImportResult) -> Unit,
     onRenamed: (RecipeBox) -> Unit,
     onShopping: () -> Unit,
+    onSearch: () -> Unit,
     onBack: () -> Unit,
 ) {
     val recipes = rememberLoadable(box.id) { api.recipes(box.id) }
@@ -74,6 +76,7 @@ fun BoxScreen(
                 title = { Text(box.name) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
+                    IconButton(onClick = onSearch) { Icon(Res.drawable.search, "Search this box") }
                     IconButton(onClick = onShopping) { Icon(Res.drawable.shopping_cart, "Shopping list") }
                     val items = listOfNotNull(
                         MenuItem("Invite people") { inviting = true },

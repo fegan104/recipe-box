@@ -38,6 +38,12 @@ fun Route.recipeRoutes(recipes: RecipeService) = authenticate(AUTH_SESSION) {
             }
         }
     }
+    /** `?q=words` searches all your boxes; add `&boxId=` to search just one. */
+    get("/search") {
+        val query = call.request.queryParameters["q"].orEmpty()
+        val boxId = call.request.queryParameters["boxId"]?.toUuid()
+        call.respond(recipes.search(call.userId, query, boxId))
+    }
     route("/recipes/{recipeId}") {
         get { call.respond(recipes.recipe(call.userId, call.uuid("recipeId"))) }
         put { call.respond(recipes.updateRecipe(call.userId, call.uuid("recipeId"), call.receive<RecipeContent>())) }

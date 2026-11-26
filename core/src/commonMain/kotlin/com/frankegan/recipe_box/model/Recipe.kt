@@ -98,3 +98,7 @@ data class UpdateShoppingItem(val text: String? = null, val checked: Boolean? = 
 /** The list's new order, as item ids from top to bottom. */
 @Serializable
 data class ReorderShoppingItems(val itemIds: List<String>)
+
+/** A search hit: the recipe and the name of the box it's in. */
+@Serializable
+data class RecipeSearchResult(val recipe: Recipe, val boxName: String)

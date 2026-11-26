@@ -24,6 +24,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -43,10 +44,11 @@ import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.User
 import recipe_box.app.shared.generated.resources.Res
 import recipe_box.app.shared.generated.resources.add
+import recipe_box.app.shared.generated.resources.search
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSignOut: () -> Unit) {
+fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSearch: () -> Unit, onSignOut: () -> Unit) {
     val boxes = rememberLoadable(Unit) { api.boxes() }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -57,7 +59,10 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSi
         topBar = {
             TopAppBar(
                 title = { Text("Recipe boxes") },
-                actions = { OverflowMenu(MenuItem("Join a box") { joining = true }, MenuItem("Sign out ${user.displayName}") { onSignOut() }) },
+                actions = {
+                    IconButton(onClick = onSearch) { Icon(Res.drawable.search, "Search all boxes") }
+                    OverflowMenu(MenuItem("Join a box") { joining = true }, MenuItem("Sign out ${user.displayName}") { onSignOut() })
+                },
             )
         },
         floatingActionButton = {
