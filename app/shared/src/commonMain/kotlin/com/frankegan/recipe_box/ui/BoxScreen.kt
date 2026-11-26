@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.frankegan.recipe_box.data.RecipeBoxApi
+import com.frankegan.recipe_box.model.ImportResult
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
@@ -42,6 +43,7 @@ fun BoxScreen(
     myId: String,
     onOpenRecipe: (Recipe) -> Unit,
     onNewRecipe: () -> Unit,
+    onImported: (ImportResult) -> Unit,
     onRenamed: (RecipeBox) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -49,6 +51,7 @@ fun BoxScreen(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val isOwner = box.ownerId == myId
+    var adding by rememberSaveable { mutableStateOf(false) }
     var inviting by rememberSaveable { mutableStateOf(false) }
     var showingMembers by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -72,7 +75,7 @@ fun BoxScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = onNewRecipe,
+                onClick = { adding = true },
                 icon = { Icon(Res.drawable.add, null) },
                 text = { Text("New recipe") },
             )
@@ -98,6 +101,15 @@ fun BoxScreen(
         }
     }
 
+    if (adding) {
+        NewRecipeDialog(
+            api = api,
+            boxId = box.id,
+            onTypeIt = { adding = false; onNewRecipe() },
+            onImported = { adding = false; onImported(it) },
+            onDismiss = { adding = false },
+        )
+    }
     if (inviting) InviteDialog(api, box, onDismiss = { inviting = false })
     if (showingMembers) {
         MembersDialog(api, box, myId, onLeft = { showingMembers = false; onBack() }, onDismiss = { showingMembers = false })

@@ -62,3 +62,17 @@ data class Invite(val code: String, val boxId: String, val expiresAt: String)
 
 @Serializable
 data class JoinRequest(val code: String)
+
+/**
+ * Import a recipe into a box from [input]: either a link to a recipe page or the
+ * recipe's text. [fresh] skips the cache and reads the page again.
+ */
+@Serializable
+data class ImportRequest(val input: String, val fresh: Boolean = false)
+
+/**
+ * A draft to review before saving. [existingRecipeId] is set when the box
+ * already has a recipe from the same page.
+ */
+@Serializable
+data class ImportResult(val content: RecipeContent, val existingRecipeId: String? = null)

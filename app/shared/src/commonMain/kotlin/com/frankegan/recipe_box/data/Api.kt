@@ -3,6 +3,8 @@ package com.frankegan.recipe_box.data
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.BoxRequest
 import com.frankegan.recipe_box.model.CopyRecipeRequest
+import com.frankegan.recipe_box.model.ImportRequest
+import com.frankegan.recipe_box.model.ImportResult
 import com.frankegan.recipe_box.model.Invite
 import com.frankegan.recipe_box.model.JoinRequest
 import com.frankegan.recipe_box.model.Recipe
@@ -72,6 +74,9 @@ class RecipeBoxApi(
     suspend fun updateRecipe(recipeId: String, content: RecipeContent): Recipe =
         send { put("recipes/$recipeId") { setBody(content) } }
     suspend fun deleteRecipe(recipeId: String): Unit = send { delete("recipes/$recipeId") }
+    /** [input] is a link to a recipe page or the recipe's text. */
+    suspend fun importRecipe(boxId: String, input: String, fresh: Boolean = false): ImportResult =
+        send { post("boxes/$boxId/import") { setBody(ImportRequest(input, fresh)) } }
     suspend fun copyRecipe(recipeId: String, toBoxId: String): Recipe =
         send { post("recipes/$recipeId/copy") { setBody(CopyRecipeRequest(toBoxId)) } }
 

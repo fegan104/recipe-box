@@ -6,6 +6,9 @@ data class AppConfig(
     val port: Int,
     /** Neon's JDBC connection string, with user and password in the query. */
     val databaseUrl: String,
+    /** Recipe import is turned off when this is missing. */
+    val geminiApiKey: String? = null,
+    val geminiModel: String = "gemini-3.5-flash-lite",
 ) {
     companion object {
         /** Real environment variables win over `.env`, so Cloud Run never reads a file. */
@@ -13,6 +16,8 @@ data class AppConfig(
             // Cloud Run provides PORT.
             port = env["PORT"]?.toInt() ?: 8080,
             databaseUrl = env["DATABASE_URL"] ?: error("DATABASE_URL is not set."),
+            geminiApiKey = env["GEMINI_API_KEY"]?.ifBlank { null },
+            geminiModel = env["GEMINI_MODEL"]?.ifBlank { null } ?: "gemini-3.5-flash-lite",
         )
 
         /**

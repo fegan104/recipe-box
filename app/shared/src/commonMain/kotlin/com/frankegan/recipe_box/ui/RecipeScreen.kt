@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,12 +50,19 @@ import recipe_box.app.shared.generated.resources.remove
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecipeScreen(api: RecipeBoxApi, recipeId: String, onEdit: (Recipe) -> Unit, onBack: () -> Unit) {
+fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (Recipe) -> Unit, onBack: () -> Unit) {
     val recipe = rememberLoadable(recipeId) { api.recipe(recipeId) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var copying by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var noticeShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(notice) {
+        if (notice != null && !noticeShown) {
+            noticeShown = true
+            snackbar.showSnackbar(notice)
+        }
+    }
 
     Scaffold(
         topBar = {

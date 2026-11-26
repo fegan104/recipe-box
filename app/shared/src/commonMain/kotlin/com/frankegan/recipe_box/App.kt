@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -15,12 +16,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.frankegan.recipe_box.data.RecipeBoxApi
 import com.frankegan.recipe_box.data.SessionStore
 import com.frankegan.recipe_box.model.Recipe
+import com.frankegan.recipe_box.model.ImportResult
 import com.frankegan.recipe_box.model.RecipeBox
+import com.frankegan.recipe_box.model.RecipeContent
 import com.frankegan.recipe_box.model.SessionResponse
 import com.frankegan.recipe_box.ui.BackHandler
 import com.frankegan.recipe_box.ui.BoxScreen
 import com.frankegan.recipe_box.ui.BoxesScreen
 import com.frankegan.recipe_box.ui.EditRecipeScreen
+import com.frankegan.recipe_box.ui.ImportSharedScreen
 import com.frankegan.recipe_box.ui.RecipeScreen
 import com.frankegan.recipe_box.ui.SignInScreen
 import kotlinx.coroutines.launch
@@ -30,9 +34,12 @@ import kotlinx.serialization.json.Json
 sealed interface Screen {
     data object Boxes : Screen
     data class Box(val box: RecipeBox) : Screen
-    data class RecipeDetail(val recipeId: String) : Screen
-    /** [recipe] is null when creating a new recipe in [boxId]. */
-    data class EditRecipe(val boxId: String, val recipe: Recipe?) : Screen
+    /** [notice] is shown once when the screen opens. */
+    data class RecipeDetail(val recipeId: String, val notice: String? = null) : Screen
+    /** [recipe] is null when creating a new recipe in [boxId], starting from [draft] if it was imported. */
+    data class EditRecipe(val boxId: String, val recipe: Recipe?, val draft: RecipeContent? = null) : Screen
+    /** Text shared from another app, waiting for the user to pick a box. */
+    data class ImportShared(val text: String) : Screen
 }
 
 class AppViewModel(serverUrl: String, private val store: SessionStore) : ViewModel() {
@@ -65,10 +72,19 @@ class AppViewModel(serverUrl: String, private val store: SessionStore) : ViewMod
     fun open(screen: Screen) = backStack.add(screen)
     fun back() = backStack.removeLastOrNull()
     fun replace(screen: Screen) { backStack[backStack.lastIndex] = screen }
+
+    /** After an import: review the draft, or open the copy the box already has. */
+    fun imported(boxId: String, result: ImportResult) {
+        val existing = result.existingRecipeId
+        open(
+            if (existing != null) Screen.RecipeDetail(existing, notice = "This recipe is already in the box.")
+            else Screen.EditRecipe(boxId, recipe = null, draft = result.content)
+        )
+    }
 }
 
 @Composable
-fun App(serverUrl: String, sessionStore: SessionStore) {
+fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = null, onSharedTextUsed: () -> Unit = {}) {
     val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
     MaterialTheme(colorScheme = colors) {
         val app = viewModel { AppViewModel(serverUrl, sessionStore) }
@@ -78,6 +94,13 @@ fun App(serverUrl: String, sessionStore: SessionStore) {
             return@MaterialTheme
         }
 
+        // Something shared from another app (like a recipe link from Chrome) waits until you're signed in.
+        LaunchedEffect(sharedText) {
+            if (sharedText != null) {
+                app.open(Screen.ImportShared(sharedText))
+                onSharedTextUsed()
+            }
+        }
         BackHandler(enabled = app.backStack.size > 1) { app.back() }
         when (val screen = app.backStack.last()) {
             Screen.Boxes -> BoxesScreen(
@@ -92,12 +115,14 @@ fun App(serverUrl: String, sessionStore: SessionStore) {
                 myId = session.user.id,
                 onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
                 onNewRecipe = { app.open(Screen.EditRecipe(screen.box.id, recipe = null)) },
+                onImported = { app.imported(screen.box.id, it) },
                 onRenamed = { app.replace(Screen.Box(it)) },
                 onBack = app::back,
             )
             is Screen.RecipeDetail -> RecipeScreen(
                 api = app.api,
                 recipeId = screen.recipeId,
+                notice = screen.notice,
                 onEdit = { app.open(Screen.EditRecipe(it.boxId, it)) },
                 onBack = app::back,
             )
@@ -105,9 +130,19 @@ fun App(serverUrl: String, sessionStore: SessionStore) {
                 api = app.api,
                 boxId = screen.boxId,
                 recipe = screen.recipe,
+                draft = screen.draft,
                 onSaved = { saved ->
                     app.back()
                     if (screen.recipe == null) app.open(Screen.RecipeDetail(saved.id))
+                },
+                onBack = app::back,
+            )
+            is Screen.ImportShared -> ImportSharedScreen(
+                api = app.api,
+                text = screen.text,
+                onImported = { boxId, result ->
+                    app.back()
+                    app.imported(boxId, result)
                 },
                 onBack = app::back,
             )

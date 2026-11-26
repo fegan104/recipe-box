@@ -55,6 +55,7 @@ class QuantitiesTest {
         val salt = Ingredient("salt to taste")
         assertEquals(salt, salt.scaledBy(2.0))
         assertEquals("salt to taste", salt.displayText())
+        assertEquals("pinch black pepper", Ingredient("black pepper", unit = "pinch").scaledBy(3.0).displayText())
     }
 
     @Test

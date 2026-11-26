@@ -33,6 +33,16 @@ This is a Kotlin Multiplatform project targeting Android, Web, Server.
 | `POST` | `/invites/join` | Bearer | Join a box with a code (`{"code": …}`) |
 | `GET` | `/boxes/{id}/members` | Bearer | Who's in a box |
 | `DELETE` | `/boxes/{id}/members/{userId}` | Bearer | Leave (your own id) or, as owner, remove someone |
+| `POST` | `/boxes/{id}/import` | Bearer | Turn a link or pasted recipe text into a draft (`{"input": …, "fresh": false}`) |
+
+### Recipe import
+
+Set `GEMINI_API_KEY` in `.env` (and optionally `GEMINI_MODEL`, default `gemini-3.5-flash-lite`).
+A link is cleaned (tracking parameters, `www.`, fragments removed), fetched (public addresses only),
+and its schema.org Recipe JSON-LD — or, failing that, its main text — is sent to Gemini, which returns
+JSON shaped like `RecipeContent`. Results are cached in `import_cache` under every URL the page was
+reached by, so each page is parsed once. Bump `ImportService.PARSER_VERSION` after changing the prompt
+to have pages re-read. Pasted text goes straight to Gemini and isn't cached.
 
 Anything in a box you're not a member of answers 404.
 

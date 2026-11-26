@@ -18,9 +18,8 @@ fun Ingredient.amountText(): String? {
 
 /** "1 ½ cups flour", with the unit pluralised to match the amount. */
 fun Ingredient.displayText(): String {
-    val amount = amountText() ?: return item
-    val unitText = unit?.let { unitFor(it, quantityMax ?: quantity!!) }
-    return listOfNotNull(amount, unitText, item).joinToString(" ")
+    val unitText = unit?.let { unitFor(it, quantityMax ?: quantity ?: 1.0) }
+    return listOfNotNull(amountText(), unitText, item).joinToString(" ")
 }
 
 /**

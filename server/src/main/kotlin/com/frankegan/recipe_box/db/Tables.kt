@@ -1,6 +1,7 @@
 package com.frankegan.recipe_box.db
 
 import com.frankegan.recipe_box.model.Ingredient
+import com.frankegan.recipe_box.model.RecipeContent
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.Table
@@ -80,4 +81,18 @@ object Recipes : UUIDTable("recipes") {
     val updatedAt = timestamp("updated_at")
 }
 
-val allTables = arrayOf(Users, PasswordCredentials, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes)
+/**
+ * Parsed imports, keyed by cleaned URL, so a page is only sent to the LLM once.
+ * One page can have several rows (the link as shared, where it redirected, its
+ * canonical URL), all holding the same draft.
+ */
+object ImportCache : Table("import_cache") {
+    val url = text("url")
+    val content = jsonb<RecipeContent>("content", dbJson)
+    /** Rows from an older parser version are ignored, so improving the prompt re-parses pages. */
+    val parserVersion = integer("parser_version")
+    val createdAt = timestamp("created_at")
+    override val primaryKey = PrimaryKey(url)
+}
+
+val allTables = arrayOf(Users, PasswordCredentials, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache)

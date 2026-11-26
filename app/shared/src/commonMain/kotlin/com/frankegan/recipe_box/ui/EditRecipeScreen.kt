@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.frankegan.recipe_box.data.RecipeBoxApi
 import com.frankegan.recipe_box.model.Recipe
+import com.frankegan.recipe_box.model.RecipeContent
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import recipe_box.app.shared.generated.resources.Res
@@ -45,13 +46,32 @@ private val formSaver = Saver<RecipeForm, String>({ Json.encodeToString(it) }, {
 /** Creates a recipe in [boxId], or edits [recipe]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditRecipeScreen(api: RecipeBoxApi, boxId: String, recipe: Recipe?, onSaved: (Recipe) -> Unit, onBack: () -> Unit) {
+fun EditRecipeScreen(
+    api: RecipeBoxApi,
+    boxId: String,
+    recipe: Recipe?,
+    draft: RecipeContent?,
+    onSaved: (Recipe) -> Unit,
+    onBack: () -> Unit,
+) {
     var form by rememberSaveable(recipe?.id, stateSaver = formSaver) {
-        mutableStateOf(recipe?.let { RecipeForm.from(it.content) } ?: RecipeForm())
+        mutableStateOf((recipe?.content ?: draft)?.let { RecipeForm.from(it) } ?: RecipeForm())
     }
     var saving by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    /** Asks the server to read an imported page again, skipping its cache, when the first read came out wrong. */
+    fun reread(url: String) {
+        saving = true
+        scope.attempt(snackbar) {
+            try {
+                form = RecipeForm.from(api.importRecipe(boxId, url, fresh = true).content)
+            } finally {
+                saving = false
+            }
+        }
+    }
 
     fun save() {
         val content = form.toContent().getOrElse {
@@ -71,9 +91,12 @@ fun EditRecipeScreen(api: RecipeBoxApi, boxId: String, recipe: Recipe?, onSaved:
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (recipe == null) "New recipe" else "Edit recipe") },
+                title = { Text(if (recipe != null) "Edit recipe" else if (draft != null) "Check the import" else "New recipe") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Res.drawable.close, "Cancel") } },
-                actions = { TextButton(onClick = ::save, enabled = !saving) { Text("Save") } },
+                actions = {
+                    TextButton(onClick = ::save, enabled = !saving) { Text("Save") }
+                    draft?.sourceUrl?.let { url -> OverflowMenu("Read the page again" to { reread(url) }) }
+                },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -97,10 +120,10 @@ fun EditRecipeScreen(api: RecipeBoxApi, boxId: String, recipe: Recipe?, onSaved:
             item { Heading("Ingredients") }
             itemsIndexed(form.ingredients, key = { _, row -> row.key }) { index, row ->
                 fun update(changed: IngredientRow) { form = form.copy(ingredients = form.ingredients.replaced(index, changed)) }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Field("Amount", row.amount, Modifier.width(96.dp)) { update(row.copy(amount = it)) }
                     Field("Unit", row.unit, Modifier.width(80.dp)) { update(row.copy(unit = it)) }
-                    Field("Ingredient", row.item, Modifier.weight(1f)) { update(row.copy(item = it)) }
+                    Field("Ingredient", row.item, Modifier.weight(1f), singleLine = false) { update(row.copy(item = it)) }
                     RemoveButton { form = form.copy(ingredients = form.ingredients.removed(index)) }
                 }
             }

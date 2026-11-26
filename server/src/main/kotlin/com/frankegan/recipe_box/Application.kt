@@ -5,6 +5,12 @@ import com.frankegan.recipe_box.auth.authRoutes
 import com.frankegan.recipe_box.auth.installAuth
 import com.frankegan.recipe_box.config.AppConfig
 import com.frankegan.recipe_box.db.DatabaseFactory
+import com.frankegan.recipe_box.importer.GeminiRecipeParser
+import com.frankegan.recipe_box.importer.HttpPageFetcher
+import com.frankegan.recipe_box.importer.ImportService
+import com.frankegan.recipe_box.importer.PageFetcher
+import com.frankegan.recipe_box.importer.RecipeParser
+import com.frankegan.recipe_box.importer.importRoutes
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.recipes.RecipeService
 import com.frankegan.recipe_box.recipes.SharingService
@@ -42,10 +48,12 @@ fun main() {
 fun Application.module(config: AppConfig) {
     val (db, dataSource) = DatabaseFactory.connect(config.databaseUrl)
     monitor.subscribe(ApplicationStopped) { dataSource.close() }
-    module(db)
+    val parser = config.geminiApiKey?.let { GeminiRecipeParser(it, config.geminiModel) }
+    if (parser == null) log.warn("GEMINI_API_KEY isn't set, so recipe import is turned off.")
+    module(db, parser = parser)
 }
 
-fun Application.module(db: Database) {
+fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), parser: RecipeParser? = null) {
     DatabaseFactory.createSchema(db)
     val auth = AuthService(db)
 
@@ -76,5 +84,6 @@ fun Application.module(db: Database) {
         authRoutes(auth)
         recipeRoutes(RecipeService(db))
         sharingRoutes(SharingService(db))
+        importRoutes(ImportService(db, fetcher, parser))
     }
 }
