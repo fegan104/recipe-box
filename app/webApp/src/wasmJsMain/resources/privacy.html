@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy policy · Recipe Box</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <meta name="theme-color" content="#F6F1E7" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#1E1B18" media="(prefers-color-scheme: dark)">
+    <style>
+        :root { --counter: #F6F1E7; --ink: #1B1B1B; --muted: #4A453F; --link: #2F5DA8; }
+        @media (prefers-color-scheme: dark) {
+            :root { --counter: #1E1B18; --ink: #F3ECE0; --muted: #CFC6B8; --link: #9DB8F2; }
+        }
+        body {
+            margin: 0; background: var(--counter); color: var(--ink);
+            font: 17px/1.55 Georgia, 'Times New Roman', serif;
+        }
+        main { max-width: 680px; margin: 0 auto; padding: 32px 20px 64px; }
+        .checker {
+            height: 12px;
+            background: repeating-conic-gradient(var(--ink) 0 25%, transparent 0 50%) 0 0 / 12px 12px;
+        }
+        h1 { font: 700 34px/1.15 system-ui, sans-serif; margin: 28px 0 4px; }
+        h2 { font: 700 15px/1.3 ui-monospace, Menlo, monospace; letter-spacing: 0.08em; text-transform: uppercase; margin: 32px 0 6px; }
+        .updated { color: var(--muted); font: 14px ui-monospace, Menlo, monospace; }
+        a { color: var(--link); }
+        ul { padding-left: 22px; }
+        li { margin: 4px 0; }
+    </style>
+</head>
+<body>
+<div class="checker" aria-hidden="true"></div>
+<main>
+    <h1>Privacy policy</h1>
+    <p class="updated">Last updated 26 November 2026</p>
+
+    <p>Recipe Box is a private recipe app for one family and their friends. You can only join with an invite from someone
+        already using it. This page explains what it stores and why.</p>
+
+    <h2>What we store</h2>
+    <ul>
+        <li><strong>Your account:</strong> the username and display name you choose, and your password. The password is
+            stored only as a one-way hash, never as the password itself.</li>
+        <li><strong>What you add:</strong> your recipe boxes, the recipes in them, shopping lists, and who is a member of
+            each box.</li>
+        <li><strong>Sign-in sessions:</strong> a random token that keeps you signed in on each device, for up to 90 days.</li>
+    </ul>
+    <p>We don't ask for your email address, phone number, location, contacts or photos.</p>
+
+    <h2>Who can see it</h2>
+    <p>Everything in a box is visible to, and editable by, the people in that box. Your display name and username are
+        shown to people in boxes you share. Nobody else can see your boxes.</p>
+
+    <h2>Importing recipes</h2>
+    <p>When you import a recipe from a link or pasted text, the server fetches that page and sends the recipe's text
+        to Google's Gemini service to turn it into a recipe. It sends only the page or text you chose to import, never
+        your account details. Imported pages are cached so the same page isn't sent twice.</p>
+
+    <h2>Where it's kept</h2>
+    <p>The app runs on Google Cloud in the United States, and its data is stored in a Postgres database hosted by
+        Neon.</p>
+
+    <h2>What we don't do</h2>
+    <ul>
+        <li>No ads, no analytics, and no tracking across apps or websites.</li>
+        <li>We never sell or share your information with anyone.</li>
+    </ul>
+
+    <h2>Deleting your data</h2>
+    <p>Box owners can delete a box and everything in it from the app, and anyone can delete recipes and leave boxes.
+        To delete your whole account, ask the person who runs Recipe Box, at the contact address on its Play Store
+        listing, and it will be removed along with anything only you could see.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, the date at the top will change too.</p>
+</main>
+</body>
+</html>
