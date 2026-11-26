@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.frankegan.recipe_box.data.ApiException
 import kotlinx.coroutines.CoroutineScope
@@ -98,14 +99,20 @@ fun BackButton(onBack: () -> Unit) {
     IconButton(onClick = onBack) { Icon(Res.drawable.arrow_back, "Back") }
 }
 
-/** The ⋮ menu in a top bar. Each item is a label and what it does. */
+/** One entry in a ⋮ menu. Destructive ones (delete, remove) are shown in red. */
+class MenuItem(val label: String, val destructive: Boolean = false, val onClick: () -> Unit)
+
+/** The ⋮ menu in a top bar. */
 @Composable
-fun OverflowMenu(vararg items: Pair<String, () -> Unit>) {
+fun OverflowMenu(vararg items: MenuItem) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) { Icon(Res.drawable.more_vert, "More") }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        items.forEach { (label, action) ->
-            DropdownMenuItem(text = { Text(label) }, onClick = { open = false; action() })
+        items.forEach { item ->
+            DropdownMenuItem(
+                text = { Text(item.label, color = if (item.destructive) MaterialTheme.colorScheme.error else Color.Unspecified) },
+                onClick = { open = false; item.onClick() },
+            )
         }
     }
 }
@@ -130,13 +137,14 @@ fun TextDialog(
     )
 }
 
+/** Confirms something that can't be undone; the confirm button is red. */
 @Composable
 fun ConfirmDialog(title: String, message: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirm, color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

@@ -99,7 +99,7 @@ fun EditRecipeScreen(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Res.drawable.close, "Cancel") } },
                 actions = {
                     TextButton(onClick = ::save, enabled = !saving) { Text("Save") }
-                    draft?.sourceUrl?.let { url -> OverflowMenu("Read the page again" to { reread(url) }) }
+                    draft?.sourceUrl?.let { url -> OverflowMenu(MenuItem("Read the page again") { reread(url) }) }
                 },
             )
         },

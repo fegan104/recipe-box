@@ -1,6 +1,14 @@
 package com.frankegan.recipe_box.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Button
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -10,7 +18,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -65,10 +72,10 @@ fun BoxScreen(
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     val items = listOfNotNull(
-                        "Invite people" to { inviting = true },
-                        "People" to { showingMembers = true },
-                        "Rename" to { renaming = true },
-                        if (isOwner) "Delete box" to { deleting = true } else null,
+                        MenuItem("Invite people") { inviting = true },
+                        MenuItem("People") { showingMembers = true },
+                        MenuItem("Rename") { renaming = true },
+                        if (isOwner) MenuItem("Delete box", destructive = true) { deleting = true } else null,
                     )
                     OverflowMenu(*items.toTypedArray())
                 },
@@ -87,18 +94,13 @@ fun BoxScreen(
     ) { padding ->
         LoadedContent(recipes, Modifier.padding(padding)) { list ->
             if (list.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(padding).padding(24.dp), contentAlignment = Alignment.Center) {
-                    Text("No recipes yet.", style = MaterialTheme.typography.bodyLarge)
-                }
+                EmptyBox(Modifier.padding(padding), onAdd = { adding = true })
+                return@LoadedContent
             }
-            LazyColumn(contentPadding = padding) {
+            LazyColumn(contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 96.dp)) {
+                item { Box(Modifier.fillMaxWidth().height(6.dp).background(accentFor(box.id))) }
                 items(list, key = { it.id }) { recipe ->
-                    ListItem(
-                        headlineContent = { Text(recipe.content.title) },
-                        supportingContent = { Text(recipe.content.summary()) },
-                        modifier = Modifier.clickable { onOpenRecipe(recipe) },
-                    )
-                    HorizontalDivider()
+                    RecipeCardRow(recipe, onClick = { onOpenRecipe(recipe) })
                 }
             }
         }
@@ -143,6 +145,42 @@ fun BoxScreen(
             },
             onDismiss = { deleting = false },
         )
+    }
+}
+
+/** A recipe in a box's list: its title, and yield and time in the typewriter face. */
+@Composable
+private fun RecipeCardRow(recipe: Recipe, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(recipe.content.title, style = MaterialTheme.typography.titleMedium)
+            val source = recipe.content.sourceUrl?.substringAfter("://")?.substringBefore("/")
+            Text(
+                listOfNotNull(recipe.content.summary(), source).joinToString("  ·  ").uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+/** What an empty box says: a little kitchen still life, and a nudge to add the first recipe. */
+@Composable
+private fun EmptyBox(modifier: Modifier, onAdd: () -> Unit) {
+    Column(
+        modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        KitchenStillLife()
+        Text("NOTHING IN THIS BOX YET", style = MaterialTheme.typography.labelLarge)
+        Text(
+            "Paste a link to a recipe you love, or type in one from memory.",
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+        )
+        Button(onClick = onAdd, shape = MaterialTheme.shapes.small) { Text("Add a recipe") }
     }
 }
 

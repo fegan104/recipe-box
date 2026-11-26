@@ -47,8 +47,14 @@ object Kitchen {
     val Ink = Color(0xFF1B1B1B)
     val Counter = Color(0xFFF6F1E7)
     val Night = Color(0xFF1E1B18)
+    /** Paper, for labels stuck on things. */
+    val Label = Color(0xFFFFFDF8)
 
     val accents = listOf(Tomato, Mustard, Cobalt, Pink)
+
+    /** Lines drawn straight on the counter: ink by day, a muted warm gray at night so they don't glare. */
+    @Composable
+    fun counterLine(): Color = if (MaterialTheme.colorScheme.background == Night) Color(0xFF6E665C) else Ink
 
     /** Text that reads on each accent. */
     fun onAccent(accent: Color): Color = if (accent == Tomato || accent == Cobalt) Color.White else Ink

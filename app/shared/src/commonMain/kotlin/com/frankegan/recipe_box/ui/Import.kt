@@ -4,13 +4,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -62,38 +66,45 @@ private fun ImportProgress() = Row(verticalAlignment = Alignment.CenterVerticall
     Text("Reading the recipe…")
 }
 
-/** "New recipe": type one in, or import from a link or pasted text. */
+/** "New recipe": paste a link or the recipe's text to import it, or type one in. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewRecipeDialog(api: RecipeBoxApi, boxId: String, onTypeIt: () -> Unit, onImported: (ImportResult) -> Unit, onDismiss: () -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     val importer = remember { Importer(api) }
     val scope = rememberCoroutineScope()
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = { if (!importer.busy) onDismiss() },
-        title = { Text("New recipe") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (importer.busy) {
-                    ImportProgress()
-                } else {
-                    Text("Paste a link to a recipe, or the recipe itself, and it'll be filled in for you to check.")
-                    KitchenTextField(
-                        input, { input = it },
-                        Modifier.fillMaxWidth().heightIn(min = 120.dp),
-                        label = { Text("Link or recipe text") },
-                    )
-                    importer.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).imePadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("ADD A RECIPE", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "Paste a link to a recipe, or the whole recipe. It'll be filled in for you to check before saving.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            KitchenTextField(
+                input, { input = it },
+                Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                placeholder = { Text("https://… or the recipe itself") },
+            )
+            if (importer.busy) ImportProgress()
+            importer.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onTypeIt, enabled = !importer.busy) { Text("Type it in instead") }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = { scope.launch { importer.run(boxId, input, onImported) } },
+                    enabled = input.isNotBlank() && !importer.busy,
+                    shape = MaterialTheme.shapes.small,
+                ) { Text("Import") }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { scope.launch { importer.run(boxId, input, onImported) } },
-                enabled = input.isNotBlank() && !importer.busy,
-            ) { Text("Import") }
-        },
-        dismissButton = { TextButton(onClick = onTypeIt, enabled = !importer.busy) { Text("Type it in") } },
-    )
+        }
+    }
 }
 
 /** Something shared into the app from elsewhere: pick the box to import it into. */

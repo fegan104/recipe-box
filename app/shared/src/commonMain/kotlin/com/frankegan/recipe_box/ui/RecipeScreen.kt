@@ -103,9 +103,9 @@ fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (
                     recipe.value?.let { loaded ->
                         IconButton(onClick = { onEdit(loaded) }) { Icon(Res.drawable.edit, "Edit") }
                         val items = listOfNotNull(
-                            print?.let { "Print or save as PDF" to { it(loaded.content.title, printPage(loaded.content, servings ?: loaded.content.servings)) } },
-                            "Copy to another box" to { copying = true },
-                            "Delete" to { deleting = true },
+                            print?.let { MenuItem("Print or save as PDF") { it(loaded.content.title, printPage(loaded.content, servings ?: loaded.content.servings)) } },
+                            MenuItem("Copy to another box") { copying = true },
+                            MenuItem("Delete recipe", destructive = true) { deleting = true },
                         )
                         OverflowMenu(*items.toTypedArray())
                     }
