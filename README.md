@@ -74,3 +74,9 @@ Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-mu
 
 We would appreciate your feedback on Compose/Web and Kotlin/Wasm in the public Slack channel [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web).
 If you face any issues, please report them on [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP).
+
+### Printing
+
+The app builds a printer-friendly page for a recipe at the servings you're viewing (`printPage` in
+`app/shared`), and on Android hands it to the system print dialog, where "Save as PDF" is one of the
+printers. It's all client-side; the server isn't involved. The web app doesn't print yet.

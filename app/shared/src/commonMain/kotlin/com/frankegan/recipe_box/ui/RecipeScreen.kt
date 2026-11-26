@@ -26,7 +26,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +56,9 @@ fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (
     var copying by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var noticeShown by rememberSaveable { mutableStateOf(false) }
+    /** The servings being viewed (and printed); null means as written. */
+    var servings by rememberSaveable(recipeId) { mutableStateOf<Int?>(null) }
+    val print = rememberPrint()
     LaunchedEffect(notice) {
         if (notice != null && !noticeShown) {
             noticeShown = true
@@ -72,14 +74,21 @@ fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (
                 actions = {
                     recipe.value?.let { loaded ->
                         IconButton(onClick = { onEdit(loaded) }) { Icon(Res.drawable.edit, "Edit") }
-                        OverflowMenu("Copy to another box" to { copying = true }, "Delete" to { deleting = true })
+                        val items = listOfNotNull(
+                            print?.let { "Print or save as PDF" to { it(loaded.content.title, printPage(loaded.content, servings ?: loaded.content.servings)) } },
+                            "Copy to another box" to { copying = true },
+                            "Delete" to { deleting = true },
+                        )
+                        OverflowMenu(*items.toTypedArray())
                     }
                 },
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LoadedContent(recipe, Modifier.padding(padding)) { RecipeDetails(it, Modifier.padding(padding)) }
+        LoadedContent(recipe, Modifier.padding(padding)) {
+            RecipeDetails(it, servings ?: it.content.servings, { servings = it }, Modifier.padding(padding))
+        }
     }
 
     val loaded = recipe.value ?: return
@@ -115,9 +124,8 @@ fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (
 }
 
 @Composable
-private fun RecipeDetails(recipe: Recipe, modifier: Modifier) {
+private fun RecipeDetails(recipe: Recipe, servings: Int, onServings: (Int) -> Unit, modifier: Modifier) {
     val content = recipe.content
-    var servings by rememberSaveable(recipe.id) { mutableIntStateOf(content.servings) }
     val factor = servings.toDouble() / content.servings
     val uriHandler = LocalUriHandler.current
 
@@ -139,15 +147,15 @@ private fun RecipeDetails(recipe: Recipe, modifier: Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Servings", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 // Reset sits left of the stepper so the − and + buttons never move under your thumb.
-                if (servings != content.servings) TextButton(onClick = { servings = content.servings }) { Text("Reset") }
-                IconButton(onClick = { servings-- }, enabled = servings > 1) { Icon(Res.drawable.remove, "Fewer servings") }
+                if (servings != content.servings) TextButton(onClick = { onServings(content.servings) }) { Text("Reset") }
+                IconButton(onClick = { onServings(servings - 1) }, enabled = servings > 1) { Icon(Res.drawable.remove, "Fewer servings") }
                 Text(
                     "$servings",
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.widthIn(min = 32.dp),
                 )
-                IconButton(onClick = { servings++ }) { Icon(Res.drawable.add, "More servings") }
+                IconButton(onClick = { onServings(servings + 1) }) { Icon(Res.drawable.add, "More servings") }
             }
         }
         item { SectionTitle("Ingredients") }
