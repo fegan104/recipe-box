@@ -4,11 +4,6 @@ import com.frankegan.recipe_box.TestDatabase
 import com.frankegan.recipe_box.db.BoxMembers
 import com.frankegan.recipe_box.db.RecipeBoxes
 import com.frankegan.recipe_box.model.ApiError
-import com.frankegan.recipe_box.model.CodeRequest
-import com.frankegan.recipe_box.model.CodeResult
-import com.frankegan.recipe_box.model.PasskeyCeremony
-import com.frankegan.recipe_box.model.PasskeyFinish
-import com.frankegan.recipe_box.passkeySignIn
 import com.frankegan.recipe_box.passkeySignUp
 import io.ktor.client.plugins.defaultRequest
 import com.frankegan.recipe_box.model.SessionResponse
@@ -20,8 +15,6 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -82,7 +75,6 @@ class AuthTest {
     fun firstRunInviteStopsWorkingOnceSomeoneSignsUp() = authTest { _, client, invite ->
         client.passkeySignUp(invite, "alex")
         assertEquals(HttpStatusCode.Forbidden, client.passkeySignUp(invite, "sam").status)
-        assertEquals(HttpStatusCode.Forbidden, client.post("/auth/code") { setBody(CodeRequest(invite)) }.status)
     }
 
     @Test

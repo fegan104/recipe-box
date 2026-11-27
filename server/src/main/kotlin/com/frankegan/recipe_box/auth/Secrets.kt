@@ -13,9 +13,6 @@ object Tokens {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
-    /** Compares two secrets in constant time, so timing doesn't reveal how much matched. */
-    fun same(a: String, b: String): Boolean = MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
-
     fun sha256(token: String): String =
         MessageDigest.getInstance("SHA-256")
             .digest(token.toByteArray())

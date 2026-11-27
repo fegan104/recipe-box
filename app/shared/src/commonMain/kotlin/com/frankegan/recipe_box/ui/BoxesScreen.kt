@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -57,7 +56,6 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
     var joining by rememberSaveable { mutableStateOf(false) }
     var inviting by rememberSaveable { mutableStateOf(false) }
     val passkeys = rememberPasskeys()
-    var deletingAccount by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -77,8 +75,7 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
                                 }
                             }
                         },
-                        MenuItem("Sign out ${user.displayName}") { onSignOut() },
-                        MenuItem("Delete my account") { deletingAccount = true })
+                        MenuItem("Sign out ${user.displayName}") { onSignOut() })
                 },
             )
         },
@@ -110,24 +107,6 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
     }
 
     if (inviting) InviteDialog(api, box = null, onDismiss = { inviting = false })
-    if (deletingAccount) {
-        ConfirmDialog(
-            title = "Delete your account?",
-            message = "This deletes your account, your passkeys, and any boxes only you use, with their recipes. " +
-                "Boxes you share stay for the others; if you own one, it passes to whoever joined first. " +
-                "It can't be undone.",
-            confirm = "Delete account",
-            onConfirm = {
-                deletingAccount = false
-                scope.attempt(snackbar) {
-                    api.deleteAccount()
-                    // Signing out afterwards just clears this device, since the session is already gone.
-                    onSignOut()
-                }
-            },
-            onDismiss = { deletingAccount = false },
-        )
-    }
     if (joining) {
         TextDialog(
             title = "Join a box",
