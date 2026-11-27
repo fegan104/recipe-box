@@ -18,6 +18,8 @@ import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.testApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import com.frankegan.recipe_box.model.ImportRequest
 
 class LimitsTest {
     @Test
@@ -30,7 +32,7 @@ class LimitsTest {
         }
         val blocked = client.post("/auth/code") { contentType(ContentType.Application.Json); setBody(guess(10)) }
         assertEquals(HttpStatusCode.TooManyRequests, blocked.status)
-        assertEquals("Too many tries. Wait a minute and try again.", blocked.body<ApiError>().message)
+        assertEquals("Too many tries. Wait a while and try again.", blocked.body<ApiError>().message)
 
         // Someone at another address isn't affected.
         val elsewhere = client.post("/auth/code") {
@@ -53,6 +55,21 @@ class LimitsTest {
         assertEquals(HttpStatusCode.TooManyRequests, alex.client.post("/invites/join") { setBody(JoinRequest("AAAA-AAAZ")) }.status)
         // Everything else is unaffected.
         assertEquals(HttpStatusCode.OK, alex.client.get("/boxes").status)
+    }
+
+    @Test
+    fun importsAreLimitedPerAccount() = testApplication {
+        val db = TestDatabase.fresh()
+        application { module(db) }
+        startApplication()
+        val alex = signUp(db, "alex")
+        val sam = signUp(db, "sam")
+        val box = alex.client.get("/boxes").body<List<RecipeBox>>().single()
+        fun TestUser.import() = suspend { client.post("/boxes/${box.id}/import") { setBody(ImportRequest("Soup: water, salt.")) }.status }
+        repeat(30) { assertNotEquals(HttpStatusCode.TooManyRequests, alex.import()()) }
+        assertEquals(HttpStatusCode.TooManyRequests, alex.import()())
+        // Another account isn't affected, even from the same address.
+        assertNotEquals(HttpStatusCode.TooManyRequests, sam.import()())
     }
 
     @Test

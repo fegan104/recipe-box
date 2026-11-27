@@ -31,9 +31,6 @@ import java.util.UUID
 /** The signed-in user, attached to each authenticated request. */
 data class UserPrincipal(val id: UUID, val username: String, val displayName: String) {
     fun toDto() = User(id.toString(), username, displayName)
-
-    /** The app-review account, which can look around but can't invite anyone. */
-    val isReviewer get() = username == REVIEW_USERNAME
 }
 
 /** The account the review code signs into. Nobody can sign up with this name. */
@@ -41,8 +38,8 @@ const val REVIEW_USERNAME = "app-review"
 
 /**
  * Signs app-store reviewers into the review account, since they can't make a passkey.
- * It's not a secret worth guarding: the account has only its own box and can't invite
- * anyone. Change it here if it ever needs turning over.
+ * The account is an ordinary one with full access (app stores require that), but it only
+ * sees its own box. Change the code here after a review, or if it ever leaks.
  */
 const val REVIEW_CODE = "REVIEW-H7KQ-M3XP"
 

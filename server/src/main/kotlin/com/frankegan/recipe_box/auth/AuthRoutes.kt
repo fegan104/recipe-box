@@ -19,7 +19,6 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.plugins.ratelimit.rateLimit
 import com.frankegan.recipe_box.SIGN_IN_LIMIT
-import com.frankegan.recipe_box.ApiException
 
 const val AUTH_SESSION = "session"
 
@@ -53,14 +52,6 @@ fun Route.authRoutes(auth: AuthService) {
             call.respond(call.currentUser().toDto())
         }
     }
-}
-
-/**
- * Stops the app-review account here. Its code is shared with app-store reviewers, so it
- * can't do anything that lets people in or spends the Gemini quota.
- */
-fun ApplicationCall.refuseReviewer(message: String) {
-    if (currentUser().isReviewer) throw ApiException(HttpStatusCode.Forbidden, message)
 }
 
 fun ApplicationCall.currentUser(): UserPrincipal =

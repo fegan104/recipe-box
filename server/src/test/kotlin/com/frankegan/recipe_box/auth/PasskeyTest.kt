@@ -5,7 +5,6 @@ import com.frankegan.recipe_box.config.SignInConfig
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.CodeRequest
 import com.frankegan.recipe_box.model.CodeResult
-import com.frankegan.recipe_box.model.ImportRequest
 import com.frankegan.recipe_box.model.PasskeyCeremony
 import com.frankegan.recipe_box.model.PasskeyFinish
 import com.frankegan.recipe_box.model.PasskeySignUpRequest
@@ -142,16 +141,9 @@ class PasskeyTest {
         assertEquals(REVIEW_USERNAME, first.user.username)
         assertEquals(first.user, second?.user)
 
-        // It has a box to look around in, but can't invite anyone.
+        // It's an ordinary account with a box of its own; app stores require full access.
         val box = client.get("/boxes") { bearerAuth(first.token) }.body<List<RecipeBox>>().single()
-        assertEquals(HttpStatusCode.Forbidden, client.post("/invites") { bearerAuth(first.token) }.status)
-        assertEquals(HttpStatusCode.Forbidden, client.post("/boxes/${box.id}/invites") { bearerAuth(first.token) }.status)
-        // Nor import, which would spend the Gemini quota.
-        val import = client.post("/boxes/${box.id}/import") {
-            bearerAuth(first.token)
-            setBody(ImportRequest("https://example.com/recipe", fresh = true))
-        }
-        assertEquals(HttpStatusCode.Forbidden, import.status)
+        assertEquals(HttpStatusCode.Created, client.post("/boxes/${box.id}/invites") { bearerAuth(first.token) }.status)
     }
 
     @Test

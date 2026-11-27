@@ -38,7 +38,9 @@ import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.plugins.ratelimit.RateLimit
 import io.ktor.server.plugins.ratelimit.RateLimitName
 import io.ktor.server.application.ApplicationCall
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import com.frankegan.recipe_box.auth.currentUser
 import io.ktor.server.http.content.ETagProvider
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.plugins.conditionalheaders.ConditionalHeaders
@@ -71,6 +73,9 @@ fun webCacheControl(path: String): String =
 
 /** The rate limit shared by sign-in, sign-up and joining a box. */
 val SIGN_IN_LIMIT = RateLimitName("sign-in")
+
+/** Imports per account, since each can be a Gemini call. Far more than anyone imports by hand. */
+val IMPORT_LIMIT = RateLimitName("import")
 
 /**
  * The visitor's address, for rate limiting. Behind Cloudflare that's CF-Connecting-IP;
@@ -125,6 +130,10 @@ fun Application.module(
             rateLimiter(limit = 10, refillPeriod = 60.seconds)
             requestKey { call -> call.clientAddress() }
         }
+        register(IMPORT_LIMIT) {
+            rateLimiter(limit = 30, refillPeriod = 1.hours)
+            requestKey { call -> call.currentUser().id }
+        }
     }
     // The web app's Wasm and fonts are large; gzip shrinks them a lot.
     // Server-sent events, for live shopping-list updates.
@@ -143,7 +152,7 @@ fun Application.module(
             call.respond(HttpStatusCode.PayloadTooLarge, ApiError("That's too big to send."))
         }
         status(HttpStatusCode.TooManyRequests) { call, status ->
-            call.respond(status, ApiError("Too many tries. Wait a minute and try again."))
+            call.respond(status, ApiError("Too many tries. Wait a while and try again."))
         }
         exception<BadRequestException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ApiError("Malformed request."))
