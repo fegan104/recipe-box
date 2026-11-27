@@ -4,6 +4,7 @@ import com.frankegan.recipe_box.ApiException
 import com.frankegan.recipe_box.db.BoxMembers
 import com.frankegan.recipe_box.db.Invites
 import com.frankegan.recipe_box.db.RecipeBoxes
+import com.frankegan.recipe_box.db.RecoveryCodes
 import com.frankegan.recipe_box.db.Sessions
 import com.frankegan.recipe_box.db.Users
 import com.frankegan.recipe_box.db.query
@@ -55,18 +56,48 @@ class AuthService(
     private val usernameRegex = Regex("^[a-z0-9._-]{3,32}$")
 
     /**
-     * A code typed on the sign-in screen. The review code signs into the review account;
-     * a valid invite returns an empty result, so the app asks for a name next.
+     * A code typed on the sign-in screen. The review code and recovery codes sign straight
+     * in; a valid invite returns an empty result, so the app asks for a name next.
      */
     suspend fun checkCode(code: String): CodeResult = db.query {
         val now = clock.instant()
-        if (Tokens.same(InviteCodes.normalize(code), InviteCodes.normalize(REVIEW_CODE))) {
-            val user = Users.selectAll().where { Users.username eq REVIEW_USERNAME }.singleOrNull()?.toPrincipal()
-                ?: createUser(REVIEW_USERNAME, "App Review", now)
-            return@query CodeResult(SessionResponse(token = createSession(user.id, now), user = user.toDto()))
+        val normalized = InviteCodes.normalize(code)
+        val user = when {
+            Tokens.same(normalized, InviteCodes.normalize(REVIEW_CODE)) ->
+                Users.selectAll().where { Users.username eq REVIEW_USERNAME }.singleOrNull()?.toPrincipal()
+                    ?: createUser(REVIEW_USERNAME, "App Review", now)
+            else -> useRecoveryCode(normalized, now)
         }
+        if (user != null) return@query CodeResult(SessionResponse(token = createSession(user.id, now), user = user.toDto()))
         validInvite(code, now)
         CodeResult()
+    }
+
+    /** The user a recovery code is for, using it up. Null if it isn't one, or has expired. */
+    private fun JdbcTransaction.useRecoveryCode(code: String, now: Instant): UserPrincipal? {
+        val row = RecoveryCodes.selectAll()
+            .where { (RecoveryCodes.token eq code) and (RecoveryCodes.expiresAt greater now) }
+            .singleOrNull() ?: return null
+        RecoveryCodes.deleteWhere { token eq code }
+        return user(row[RecoveryCodes.userId].value)
+    }
+
+    /**
+     * A one-time code that signs [username] in for the next day, so someone who lost every
+     * device can add a new passkey. Null if there's no such user.
+     */
+    suspend fun createRecoveryCode(username: String): String? = db.query {
+        val userId = Users.selectAll().where { Users.username eq username.trim().lowercase() }.singleOrNull()?.get(Users.id)
+            ?: return@query null
+        val now = clock.instant()
+        RecoveryCodes.deleteWhere { expiresAt lessEq now }
+        val code = InviteCodes.generate()
+        RecoveryCodes.insert {
+            it[token] = code
+            it[RecoveryCodes.userId] = userId
+            it[expiresAt] = now + Duration.ofDays(1)
+        }
+        InviteCodes.display(code)
     }
 
     /** Trims and checks a new account's username and display name, returning both. */

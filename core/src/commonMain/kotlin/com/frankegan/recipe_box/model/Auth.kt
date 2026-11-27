@@ -18,12 +18,12 @@ data class SessionResponse(
 @Serializable
 data class ApiError(val message: String)
 
-/** A code typed on the sign-in screen: an invite, or the app-review code. */
+/** A code typed on the sign-in screen: an invite, a recovery code, or the app-review code. */
 @Serializable
 data class CodeRequest(val code: String)
 
 /**
- * What a code turned out to be. The review code signs straight in, so [session] is set.
+ * What a code turned out to be. Recovery and review codes sign straight in, so [session] is set.
  * A valid invite leaves it null: go on to choose a name and make a passkey.
  */
 @Serializable

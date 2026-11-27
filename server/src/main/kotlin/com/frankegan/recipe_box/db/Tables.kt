@@ -51,6 +51,19 @@ object PasskeyCeremonies : Table("passkey_ceremonies") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/**
+ * One-time codes that sign someone in, for when they've lost every device with their
+ * passkey on it. Made by hand with the server's `recovery-code` command; once in, they
+ * add a new passkey.
+ */
+object RecoveryCodes : Table("recovery_codes") {
+    /** Normalized like invite codes: uppercase letters and digits, no dash. */
+    val token = varchar("token", 64)
+    val userId = reference("user_id", Users, onDelete = ReferenceOption.CASCADE)
+    val expiresAt = timestamp("expires_at")
+    override val primaryKey = PrimaryKey(token)
+}
+
 object Sessions : Table("sessions") {
     /** SHA-256 of the bearer token; the raw token is never stored. */
     val tokenHash = varchar("token_hash", 64)
@@ -132,4 +145,4 @@ object ShoppingItems : UUIDTable("shopping_items") {
     val createdAt = timestamp("created_at")
 }
 
-val allTables = arrayOf(Users, PasskeyCredentials, PasskeyCeremonies, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems)
+val allTables = arrayOf(Users, PasskeyCredentials, PasskeyCeremonies, RecoveryCodes, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems)

@@ -40,7 +40,7 @@ private enum class Step { Start, Code, NewAccount }
 
 /**
  * Sign in with a passkey, or type a code: an invite leads on to making an account (and
- * its passkey); the review code signs straight in.
+ * its passkey); a recovery or review code signs straight in.
  */
 @Composable
 fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {

@@ -105,6 +105,24 @@ class AuthTest {
     }
 
     @Test
+    fun aRecoveryCodeSignsInOnce() = authTest { db, client, invite ->
+        val alex = client.passkeySignUp(invite, "alex").body<SessionResponse>().user
+        val code = assertNotNull(AuthService(db).createRecoveryCode("Alex"))
+
+        val session = assertNotNull(client.post("/auth/code") { setBody(CodeRequest(code)) }.body<CodeResult>().session)
+        assertEquals(alex, session.user)
+        // Signed in, they can add a passkey for their new phone.
+        val newPhone = SoftwareAuthenticator()
+        val prompt = client.post("/auth/passkey/add/start") { bearerAuth(session.token) }.body<PasskeyCeremony>()
+        client.post("/auth/passkey/add/finish") { bearerAuth(session.token); setBody(PasskeyFinish(prompt.ceremonyId, newPhone.create(prompt.options))) }
+        assertEquals(alex, client.passkeySignIn(newPhone).body<SessionResponse>().user)
+
+        // The code is used up.
+        assertEquals(HttpStatusCode.Forbidden, client.post("/auth/code") { setBody(CodeRequest(code)) }.status)
+        assertNull(AuthService(db).createRecoveryCode("nobody"))
+    }
+
+    @Test
     fun passwordSignInIsGone() = authTest { _, client, _ ->
         assertEquals(HttpStatusCode.NotFound, client.post("/auth/login").status)
         assertEquals(HttpStatusCode.NotFound, client.post("/auth/register").status)

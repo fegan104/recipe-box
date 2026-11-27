@@ -69,7 +69,7 @@ class RecipeBoxApi(
 
     suspend fun logout(): Unit = send { post("auth/logout") }
 
-    /** An invite, or the review code (which signs straight in). */
+    /** An invite, or a recovery or review code (which sign straight in). */
     suspend fun checkCode(code: String): CodeResult = send { post("auth/code") { setBody(CodeRequest(code)) } }
 
     /** Creates an account from an invite, with a new passkey. */
