@@ -5,6 +5,7 @@ import com.frankegan.recipe_box.config.SignInConfig
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.CodeRequest
 import com.frankegan.recipe_box.model.CodeResult
+import com.frankegan.recipe_box.model.ImportRequest
 import com.frankegan.recipe_box.model.PasskeyCeremony
 import com.frankegan.recipe_box.model.PasskeyFinish
 import com.frankegan.recipe_box.model.PasskeySignUpRequest
@@ -155,6 +156,12 @@ class PasskeyTest {
         val box = client.get("/boxes") { bearerAuth(first.token) }.body<List<RecipeBox>>().single()
         assertEquals(HttpStatusCode.Forbidden, client.post("/invites") { bearerAuth(first.token) }.status)
         assertEquals(HttpStatusCode.Forbidden, client.post("/boxes/${box.id}/invites") { bearerAuth(first.token) }.status)
+        // Nor import, which would spend the Gemini quota.
+        val import = client.post("/boxes/${box.id}/import") {
+            bearerAuth(first.token)
+            setBody(ImportRequest("https://example.com/recipe", fresh = true))
+        }
+        assertEquals(HttpStatusCode.Forbidden, import.status)
     }
 
     @Test
