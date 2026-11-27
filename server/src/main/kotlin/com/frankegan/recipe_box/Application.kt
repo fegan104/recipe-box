@@ -107,7 +107,7 @@ fun Application.module(
     signIn: SignInConfig = SignInConfig(),
 ) {
     DatabaseFactory.createSchema(db)
-    val auth = AuthService(db, reviewCode = signIn.reviewCode)
+    val auth = AuthService(db)
 
     runBlocking { auth.bootstrapInvite() }?.let { token ->
         log.warn("No users yet. Register the first account with invite code: $token")

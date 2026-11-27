@@ -22,7 +22,6 @@ data class AppConfig(
             signIn = SignInConfig(
                 publicUrl = env["PUBLIC_URL"]?.ifBlank { null } ?: SignInConfig().publicUrl,
                 androidCertSha256 = env["ANDROID_CERT_SHA256"].orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() },
-                reviewCode = env["REVIEW_CODE"]?.ifBlank { null },
             ),
         )
 
@@ -57,11 +56,8 @@ data class AppConfig(
  * @property androidCertSha256 SHA-256 fingerprints ("AB:CD:…") of the certificates the
  *   Android app is signed with (Play's app signing key). The app may use passkeys for this
  *   site only if it's signed with one of these.
- * @property reviewCode a code that signs into a throwaway review account, for app-store
- *   reviewers who can't make a passkey. Off when null.
  */
 data class SignInConfig(
     val publicUrl: String = "http://localhost:8080",
     val androidCertSha256: List<String> = emptyList(),
-    val reviewCode: String? = null,
 )

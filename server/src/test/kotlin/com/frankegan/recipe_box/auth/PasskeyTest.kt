@@ -41,7 +41,6 @@ class PasskeyTest {
     private val signIn = SignInConfig(
         publicUrl = "http://localhost",
         androidCertSha256 = listOf("AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"),
-        reviewCode = "REVW-2024",
     )
 
     private fun passkeyTest(block: suspend ApplicationTestBuilder.(db: Database, client: HttpClient, invite: String) -> Unit) {
@@ -146,8 +145,8 @@ class PasskeyTest {
 
     @Test
     fun theReviewCodeSignsIntoTheReviewAccount() = passkeyTest { _, client, _ ->
-        val first = client.post("/auth/code") { setBody(CodeRequest("revw 2024")) }.body<CodeResult>().session
-        val second = client.post("/auth/code") { setBody(CodeRequest("REVW-2024")) }.body<CodeResult>().session
+        val first = client.post("/auth/code") { setBody(CodeRequest(REVIEW_CODE.lowercase().replace("-", " "))) }.body<CodeResult>().session
+        val second = client.post("/auth/code") { setBody(CodeRequest(REVIEW_CODE)) }.body<CodeResult>().session
         assertNotNull(first)
         assertEquals(REVIEW_USERNAME, first.user.username)
         assertEquals(first.user, second?.user)
@@ -164,16 +163,6 @@ class PasskeyTest {
         val taken = client.post("/auth/register") { setBody(RegisterRequest(invite, REVIEW_USERNAME, "Sneaky", "password123")) }
         assertEquals(HttpStatusCode.Conflict, taken.status)
         assertEquals("That username is taken.", taken.body<ApiError>().message)
-    }
-
-    @Test
-    fun withoutAReviewCodeNoCodeSignsIn() {
-        val db = TestDatabase.fresh()
-        testApplication {
-            application { module(db) }
-            val client = createClient { install(ContentNegotiation) { json() }; defaultRequest { contentType(ContentType.Application.Json) } }
-            assertEquals(HttpStatusCode.Forbidden, client.post("/auth/code") { setBody(CodeRequest("REVW-2024")) }.status)
-        }
     }
 
     @Test

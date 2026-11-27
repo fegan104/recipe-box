@@ -41,13 +41,18 @@ data class UserPrincipal(val id: UUID, val username: String, val displayName: St
 /** The account the review code signs into. Nobody can sign up with this name. */
 const val REVIEW_USERNAME = "app-review"
 
+/**
+ * Signs app-store reviewers into the review account, since they can't make a passkey.
+ * It's not a secret worth guarding: the account has only its own box and can't invite
+ * anyone. Change it here if it ever needs turning over.
+ */
+const val REVIEW_CODE = "REVIEW-H7KQ-M3XP"
+
 class AuthService(
     private val db: Database,
     private val clock: Clock = Clock.systemUTC(),
     private val sessionLifetime: Duration = Duration.ofDays(90),
     private val inviteLifetime: Duration = Duration.ofDays(1),
-    /** See [com.frankegan.recipe_box.config.SignInConfig.reviewCode]. */
-    private val reviewCode: String? = null,
 ) {
     private val usernameRegex = Regex("^[a-z0-9._-]{3,32}$")
 
@@ -80,7 +85,7 @@ class AuthService(
      */
     suspend fun checkCode(code: String): CodeResult = db.query {
         val now = clock.instant()
-        if (reviewCode != null && Tokens.same(InviteCodes.normalize(code), InviteCodes.normalize(reviewCode))) {
+        if (Tokens.same(InviteCodes.normalize(code), InviteCodes.normalize(REVIEW_CODE))) {
             val user = Users.selectAll().where { Users.username eq REVIEW_USERNAME }.singleOrNull()?.toPrincipal()
                 ?: createUser(REVIEW_USERNAME, "App Review", now)
             return@query CodeResult(SessionResponse(token = createSession(user.id, now), user = user.toDto()))
