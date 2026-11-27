@@ -1,6 +1,7 @@
 package com.frankegan.recipe_box.db
 
 import com.frankegan.recipe_box.model.Ingredient
+import com.frankegan.recipe_box.model.PasskeySignUpRequest
 import com.frankegan.recipe_box.model.RecipeContent
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.core.ReferenceOption
@@ -19,12 +20,43 @@ object Users : UUIDTable("users") {
     val createdAt = timestamp("created_at")
 }
 
-/** Password login. Passkeys will get their own table next to this one. */
+/** Password login, until everyone has moved to passkeys. */
 object PasswordCredentials : Table("password_credentials") {
     val userId = reference("user_id", Users, onDelete = ReferenceOption.CASCADE)
     val passwordHash = varchar("password_hash", 100)
     val updatedAt = timestamp("updated_at")
     override val primaryKey = PrimaryKey(userId)
+}
+
+/** A passkey: the public half of a key pair whose private half stays on someone's device. */
+object PasskeyCredentials : Table("passkey_credentials") {
+    /** The credential ID, base64url. */
+    val credentialId = varchar("credential_id", 1400)
+    val userId = reference("user_id", Users, onDelete = ReferenceOption.CASCADE).index()
+    /** COSE-encoded public key. */
+    val publicKey = binary("public_key")
+    /** Counts up with each use on some devices; a counter going backwards suggests a cloned key. */
+    val signCount = long("sign_count")
+    val createdAt = timestamp("created_at")
+    val lastUsedAt = timestamp("last_used_at").nullable()
+    override val primaryKey = PrimaryKey(credentialId)
+}
+
+/**
+ * A passkey prompt waiting for the device's answer: the request (with its one-time
+ * challenge) as Yubico's JSON. Used once, then deleted; expires after a few minutes.
+ */
+object PasskeyCeremonies : Table("passkey_ceremonies") {
+    val id = javaUUID("id")
+    val request = text("request")
+    /**
+     * The account a new passkey is for. When signing up, the account doesn't exist yet:
+     * this is its id-to-be, and [signUp] holds the rest. Null when signing in.
+     */
+    val userId = javaUUID("user_id").nullable()
+    val signUp = jsonb<PasskeySignUpRequest>("sign_up", dbJson).nullable()
+    val expiresAt = timestamp("expires_at")
+    override val primaryKey = PrimaryKey(id)
 }
 
 object Sessions : Table("sessions") {
@@ -108,4 +140,4 @@ object ShoppingItems : UUIDTable("shopping_items") {
     val createdAt = timestamp("created_at")
 }
 
-val allTables = arrayOf(Users, PasswordCredentials, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems)
+val allTables = arrayOf(Users, PasswordCredentials, PasskeyCredentials, PasskeyCeremonies, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems)

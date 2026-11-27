@@ -1,6 +1,10 @@
 package com.frankegan.recipe_box
 
 import com.frankegan.recipe_box.auth.AuthService
+import com.frankegan.recipe_box.auth.PasskeyService
+import com.frankegan.recipe_box.auth.assetLinks
+import com.frankegan.recipe_box.auth.passkeyRoutes
+import com.frankegan.recipe_box.config.SignInConfig
 import com.frankegan.recipe_box.auth.authRoutes
 import com.frankegan.recipe_box.auth.installAuth
 import com.frankegan.recipe_box.config.AppConfig
@@ -93,12 +97,17 @@ fun Application.module(config: AppConfig) {
     monitor.subscribe(ApplicationStopped) { dataSource.close() }
     val parser = config.geminiApiKey?.let { GeminiRecipeParser(it, config.geminiModel) }
     if (parser == null) log.warn("GEMINI_API_KEY isn't set, so recipe import is turned off.")
-    module(db, parser = parser)
+    module(db, parser = parser, signIn = config.signIn)
 }
 
-fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), parser: RecipeParser? = null) {
+fun Application.module(
+    db: Database,
+    fetcher: PageFetcher = HttpPageFetcher(),
+    parser: RecipeParser? = null,
+    signIn: SignInConfig = SignInConfig(),
+) {
     DatabaseFactory.createSchema(db)
-    val auth = AuthService(db)
+    val auth = AuthService(db, reviewCode = signIn.reviewCode)
 
     runBlocking { auth.bootstrapInvite() }?.let { token ->
         log.warn("No users yet. Register the first account with invite code: $token")
@@ -155,7 +164,9 @@ fun Application.module(db: Database, fetcher: PageFetcher = HttpPageFetcher(), p
             etag(ETagProvider.StrongSha256)
             modify { url, call -> call.response.header(HttpHeaders.CacheControl, webCacheControl(url.path)) }
         }
+        assetLinks(signIn)
         authRoutes(auth)
+        passkeyRoutes(PasskeyService(db, auth, signIn))
         recipeRoutes(RecipeService(db))
         sharingRoutes(SharingService(db))
         importRoutes(ImportService(db, fetcher, parser))

@@ -1,5 +1,6 @@
 package com.frankegan.recipe_box.auth
 
+import com.frankegan.recipe_box.model.CodeRequest
 import com.frankegan.recipe_box.model.RegisterRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
@@ -43,6 +44,9 @@ fun Route.authRoutes(auth: AuthService) {
     route("/auth") {
         // Rate-limited before the password check, so failed guesses count too.
         rateLimit(SIGN_IN_LIMIT) {
+            post("/code") {
+                call.respond(auth.checkCode(call.receive<CodeRequest>().code))
+            }
             post("/register") {
                 val response = auth.register(call.receive<RegisterRequest>())
                 call.respond(HttpStatusCode.Created, response)

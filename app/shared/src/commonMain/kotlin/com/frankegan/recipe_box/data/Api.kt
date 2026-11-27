@@ -3,7 +3,12 @@ package com.frankegan.recipe_box.data
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.BoxRequest
 import com.frankegan.recipe_box.model.AddShoppingItems
+import com.frankegan.recipe_box.model.CodeRequest
+import com.frankegan.recipe_box.model.CodeResult
 import com.frankegan.recipe_box.model.CopyRecipeRequest
+import com.frankegan.recipe_box.model.PasskeyCeremony
+import com.frankegan.recipe_box.model.PasskeyFinish
+import com.frankegan.recipe_box.model.PasskeySignUpRequest
 import com.frankegan.recipe_box.model.ImportRequest
 import com.frankegan.recipe_box.model.ImportResult
 import com.frankegan.recipe_box.model.Invite
@@ -68,6 +73,29 @@ class RecipeBoxApi(
     suspend fun login(username: String, password: String): SessionResponse =
         send(signingIn = true) { post("auth/login") { basicAuth(username, password) } }
     suspend fun logout(): Unit = send { post("auth/logout") }
+
+    /** An invite, or the review code (which signs straight in). */
+    suspend fun checkCode(code: String): CodeResult = send { post("auth/code") { setBody(CodeRequest(code)) } }
+
+    /** Creates an account from an invite, with a new passkey instead of a password. */
+    suspend fun signUpWithPasskey(passkeys: Passkeys, request: PasskeySignUpRequest): SessionResponse {
+        val prompt: PasskeyCeremony = send { post("auth/passkey/sign-up/start") { setBody(request) } }
+        val answer = passkeys.create(prompt.options)
+        return send { post("auth/passkey/sign-up/finish") { setBody(PasskeyFinish(prompt.ceremonyId, answer)) } }
+    }
+
+    suspend fun signInWithPasskey(passkeys: Passkeys): SessionResponse {
+        val prompt: PasskeyCeremony = send(signingIn = true) { post("auth/passkey/sign-in/start") }
+        val answer = passkeys.get(prompt.options)
+        return send(signingIn = true) { post("auth/passkey/sign-in/finish") { setBody(PasskeyFinish(prompt.ceremonyId, answer)) } }
+    }
+
+    /** Adds a passkey to the signed-in account. */
+    suspend fun addPasskey(passkeys: Passkeys) {
+        val prompt: PasskeyCeremony = send { post("auth/passkey/add/start") }
+        val answer = passkeys.create(prompt.options)
+        send<Unit> { post("auth/passkey/add/finish") { setBody(PasskeyFinish(prompt.ceremonyId, answer)) } }
+    }
 
     suspend fun boxes(): List<RecipeBox> = send { get("boxes") }
     suspend fun createBox(name: String): RecipeBox = send { post("boxes") { setBody(BoxRequest(name)) } }

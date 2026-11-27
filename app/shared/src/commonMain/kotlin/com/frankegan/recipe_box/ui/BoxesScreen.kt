@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.frankegan.recipe_box.data.PasskeyCancelled
 import com.frankegan.recipe_box.data.RecipeBoxApi
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.User
@@ -55,6 +56,7 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
     var inviting by rememberSaveable { mutableStateOf(false) }
+    val passkeys = rememberPasskeys()
 
     Scaffold(
         topBar = {
@@ -65,6 +67,15 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
                     OverflowMenu(
                         MenuItem("Join a box") { joining = true },
                         MenuItem("Invite someone to Recipe Box") { inviting = true },
+                        MenuItem("Add a passkey") {
+                            scope.attempt(snackbar) {
+                                try {
+                                    api.addPasskey(passkeys)
+                                    snackbar.showSnackbar("Passkey added. You can sign in with it next time.")
+                                } catch (_: PasskeyCancelled) {
+                                }
+                            }
+                        },
                         MenuItem("Sign out ${user.displayName}") { onSignOut() })
                 },
             )

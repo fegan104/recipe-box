@@ -38,6 +38,9 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.ktor.clientOkhttp)
+            implementation(libs.androidx.credentials)
+            // Passkeys on Android versions before 14 go through Google Play services.
+            implementation(libs.androidx.credentials.playServices)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
