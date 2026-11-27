@@ -19,7 +19,6 @@ material3 = "1.12.0-alpha03"
 exposed = "1.6.1"
 postgresql = "42.7.15"
 hikari = "7.1.0"
-bcrypt = "0.10.2"
 embeddedPostgres = "2.2.3"
 kotlinx-serialization = "1.13.0"
 jsoup = "1.24.1"
@@ -80,7 +79,6 @@ webauthn = { module = "com.yubico:webauthn-server-core", version.ref = "webauthn
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "androidx-credentials" }
 androidx-credentials-playServices = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "androidx-credentials" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
-bcrypt = { module = "at.favre.lib:bcrypt", version.ref = "bcrypt" }
 embeddedPostgres = { module = "io.zonky.test:embedded-postgres", version.ref = "embeddedPostgres" }
 
 [plugins]

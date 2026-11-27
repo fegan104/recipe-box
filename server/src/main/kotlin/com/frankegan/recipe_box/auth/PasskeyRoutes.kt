@@ -24,12 +24,14 @@ import kotlinx.serialization.json.addJsonObject
 
 fun Route.passkeyRoutes(passkeys: PasskeyService) {
     route("/auth/passkey") {
+        // Starting checks an invite code (which can be guessed) and saves a prompt, so it's
+        // limited. Finishing needs a device's signature over a one-time challenge, which can't be.
         rateLimit(SIGN_IN_LIMIT) {
             post("/sign-up/start") { call.respond(passkeys.startSignUp(call.receive<PasskeySignUpRequest>())) }
-            post("/sign-up/finish") { call.respond(HttpStatusCode.Created, passkeys.finishSignUp(call.receive<PasskeyFinish>())) }
             post("/sign-in/start") { call.respond(passkeys.startSignIn()) }
-            post("/sign-in/finish") { call.respond(passkeys.finishSignIn(call.receive<PasskeyFinish>())) }
         }
+        post("/sign-up/finish") { call.respond(HttpStatusCode.Created, passkeys.finishSignUp(call.receive<PasskeyFinish>())) }
+        post("/sign-in/finish") { call.respond(passkeys.finishSignIn(call.receive<PasskeyFinish>())) }
         authenticate(AUTH_SESSION) {
             post("/add/start") { call.respond(passkeys.startAdding(call.currentUser())) }
             post("/add/finish") {

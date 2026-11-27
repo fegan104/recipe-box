@@ -27,8 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.frankegan.recipe_box.data.ApiException
 import com.frankegan.recipe_box.data.RecipeBoxApi
@@ -38,12 +36,11 @@ import com.frankegan.recipe_box.model.SessionResponse
 import kotlinx.coroutines.launch
 
 /** The sign-in screen's steps. */
-private enum class Step { Start, Code, NewAccount, Password }
+private enum class Step { Start, Code, NewAccount }
 
 /**
  * Sign in with a passkey, or type a code: an invite leads on to making an account (and
- * its passkey); the review code signs straight in. Password sign-in stays for accounts
- * that don't have a passkey yet.
+ * its passkey); the review code signs straight in.
  */
 @Composable
 fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
@@ -51,7 +48,6 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
     var code by rememberSaveable { mutableStateOf("") }
     var displayName by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var busy by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -83,8 +79,6 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
         val session = api.checkCode(code.trim()).session
         if (session != null) onSignedIn(session) else go(Step.NewAccount)
     }
-    val canSignIn = !busy && username.isNotBlank() && password.isNotEmpty()
-    fun signInWithPassword() = attempt { onSignedIn(api.login(username.trim(), password)) }
 
     Surface(Modifier.fillMaxSize()) {
         Column(
@@ -103,13 +97,12 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
                 Step.Start -> {
                     MainButton("Sign in with a passkey", enabled = !busy) { attempt { onSignedIn(api.signInWithPasskey(passkeys)) } }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { go(Step.Code) }) { Text("I have an invite code") }
-                    TextButton(onClick = { go(Step.Password) }) { Text("Sign in with a password") }
+                    TextButton(onClick = { go(Step.Code) }) { Text("I have a code") }
                 }
                 Step.Code -> {
                     KitchenTextField(
                         code, { code = it }, field,
-                        label = { Text("Invite code") },
+                        label = { Text("Code") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { if (!busy && code.isNotBlank()) checkCode() }),
@@ -136,21 +129,6 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     MainButton("Make a passkey", enabled = canCreate) { createAccount() }
                     TextButton(onClick = { go(Step.Code) }) { Text("Back") }
-                }
-                Step.Password -> {
-                    KitchenTextField(username, { username = it }, field, label = { Text("Username") }, singleLine = true)
-                    KitchenTextField(
-                        password, { password = it }, field,
-                        label = { Text("Password") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                        // Enter (or the keyboard's Go key) signs in.
-                        keyboardActions = KeyboardActions(onGo = { if (canSignIn) signInWithPassword() }),
-                    )
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    MainButton("Sign in", enabled = canSignIn) { signInWithPassword() }
-                    TextButton(onClick = { go(Step.Start) }) { Text("Back") }
                 }
             }
         }

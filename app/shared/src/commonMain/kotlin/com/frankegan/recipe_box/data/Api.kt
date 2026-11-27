@@ -17,7 +17,6 @@ import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
 import com.frankegan.recipe_box.model.RecipeSearchResult
-import com.frankegan.recipe_box.model.RegisterRequest
 import com.frankegan.recipe_box.model.ReorderShoppingItems
 import com.frankegan.recipe_box.model.SessionResponse
 import com.frankegan.recipe_box.model.ShoppingItem
@@ -29,7 +28,6 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.plugins.sse.sse
-import io.ktor.client.request.basicAuth
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -69,15 +67,12 @@ class RecipeBoxApi(
         }
     }
 
-    suspend fun register(request: RegisterRequest): SessionResponse = send { post("auth/register") { setBody(request) } }
-    suspend fun login(username: String, password: String): SessionResponse =
-        send(signingIn = true) { post("auth/login") { basicAuth(username, password) } }
     suspend fun logout(): Unit = send { post("auth/logout") }
 
     /** An invite, or the review code (which signs straight in). */
     suspend fun checkCode(code: String): CodeResult = send { post("auth/code") { setBody(CodeRequest(code)) } }
 
-    /** Creates an account from an invite, with a new passkey instead of a password. */
+    /** Creates an account from an invite, with a new passkey. */
     suspend fun signUpWithPasskey(passkeys: Passkeys, request: PasskeySignUpRequest): SessionResponse {
         val prompt: PasskeyCeremony = send { post("auth/passkey/sign-up/start") { setBody(request) } }
         val answer = passkeys.create(prompt.options)
@@ -85,9 +80,9 @@ class RecipeBoxApi(
     }
 
     suspend fun signInWithPasskey(passkeys: Passkeys): SessionResponse {
-        val prompt: PasskeyCeremony = send(signingIn = true) { post("auth/passkey/sign-in/start") }
+        val prompt: PasskeyCeremony = send { post("auth/passkey/sign-in/start") }
         val answer = passkeys.get(prompt.options)
-        return send(signingIn = true) { post("auth/passkey/sign-in/finish") { setBody(PasskeyFinish(prompt.ceremonyId, answer)) } }
+        return send { post("auth/passkey/sign-in/finish") { setBody(PasskeyFinish(prompt.ceremonyId, answer)) } }
     }
 
     /** Adds a passkey to the signed-in account. */
@@ -158,7 +153,7 @@ class RecipeBoxApi(
     suspend fun copyRecipe(recipeId: String, toBoxId: String): Recipe =
         send { post("recipes/$recipeId/copy") { setBody(CopyRecipeRequest(toBoxId)) } }
 
-    private suspend inline fun <reified T> send(signingIn: Boolean = false, request: HttpClient.() -> HttpResponse): T {
+    private suspend inline fun <reified T> send(request: HttpClient.() -> HttpResponse): T {
         val response = try {
             client.request()
         } catch (e: CancellationException) {
@@ -168,7 +163,6 @@ class RecipeBoxApi(
         }
         if (response.status.isSuccess()) return response.body()
         if (response.status == HttpStatusCode.Unauthorized) {
-            if (signingIn) throw ApiException("Wrong username or password.")
             onUnauthorized()
             throw ApiException("Please sign in again.")
         }

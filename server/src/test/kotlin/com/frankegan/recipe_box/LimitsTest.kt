@@ -6,7 +6,9 @@ import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.basicAuth
+import com.frankegan.recipe_box.model.CodeRequest
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -22,16 +24,21 @@ class LimitsTest {
     fun tooManySignInTriesAreSlowedDown() = testApplication {
         application { module(TestDatabase.fresh()) }
         val client = createClient { install(ContentNegotiation) { json() } }
+        fun guess(n: Int) = CodeRequest("GUESS-00$n")
         repeat(10) {
-            assertEquals(HttpStatusCode.Unauthorized, client.post("/auth/login") { basicAuth("alex", "guess$it") }.status)
+            assertEquals(HttpStatusCode.Forbidden, client.post("/auth/code") { contentType(ContentType.Application.Json); setBody(guess(it)) }.status)
         }
-        val blocked = client.post("/auth/login") { basicAuth("alex", "guess10") }
+        val blocked = client.post("/auth/code") { contentType(ContentType.Application.Json); setBody(guess(10)) }
         assertEquals(HttpStatusCode.TooManyRequests, blocked.status)
         assertEquals("Too many tries. Wait a minute and try again.", blocked.body<ApiError>().message)
 
         // Someone at another address isn't affected.
-        val elsewhere = client.post("/auth/login") { basicAuth("alex", "guess"); header("CF-Connecting-IP", "203.0.113.7") }
-        assertEquals(HttpStatusCode.Unauthorized, elsewhere.status)
+        val elsewhere = client.post("/auth/code") {
+            contentType(ContentType.Application.Json)
+            setBody(guess(11))
+            header("CF-Connecting-IP", "203.0.113.7")
+        }
+        assertEquals(HttpStatusCode.Forbidden, elsewhere.status)
     }
 
     @Test

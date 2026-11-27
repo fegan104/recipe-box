@@ -7,7 +7,7 @@ import com.frankegan.recipe_box.model.Invite
 import com.frankegan.recipe_box.model.JoinRequest
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
-import com.frankegan.recipe_box.model.RegisterRequest
+import com.frankegan.recipe_box.passkeySignUp
 import com.frankegan.recipe_box.model.User
 import com.frankegan.recipe_box.module
 import com.frankegan.recipe_box.signUp
@@ -68,10 +68,7 @@ class SharingTest {
         s.sam.client.join(code)
         // Someone new signs up with the same code and lands in the box.
         val newcomer = createClient { install(ContentNegotiation) { json() } }
-        val registered = newcomer.post("/auth/register") {
-            contentType(ContentType.Application.Json)
-            setBody(RegisterRequest(code, "jordan", "Jordan", "password123"))
-        }
+        val registered = newcomer.passkeySignUp(code, "jordan")
         assertEquals(HttpStatusCode.Created, registered.status)
         assertEquals(listOf("Alex", "Jordan", "Sam"), s.alex.client.members(s.box).body<List<User>>().map { it.displayName })
     }
@@ -125,10 +122,7 @@ class SharingTest {
         assertEquals(null, invite.boxId)
         val newcomer = createClient { install(ContentNegotiation) { json() } }
         for (name in listOf("jordan", "casey")) { // reusable, like box codes
-            val registered = newcomer.post("/auth/register") {
-                contentType(ContentType.Application.Json)
-                setBody(RegisterRequest(invite.code, name, name.replaceFirstChar { it.uppercase() }, "password123"))
-            }
+            val registered = newcomer.passkeySignUp(invite.code, name)
             assertEquals(HttpStatusCode.Created, registered.status)
         }
         // Neither newcomer joined Alex's box; each only has a box of their own.

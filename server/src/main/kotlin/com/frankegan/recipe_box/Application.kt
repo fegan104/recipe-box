@@ -120,7 +120,7 @@ fun Application.module(
     // Nothing the app sends is anywhere near this; it just stops oversized uploads from eating memory.
     install(RequestBodyLimit) { bodyLimit { 1024L * 1024L } }
     install(RateLimit) {
-        // Slows down password guessing and invite-code guessing: 10 tries a minute per address.
+        // Slows down guessing codes (invites and the review code): 10 tries a minute per address.
         register(SIGN_IN_LIMIT) {
             rateLimiter(limit = 10, refillPeriod = 60.seconds)
             requestKey { call -> call.clientAddress() }

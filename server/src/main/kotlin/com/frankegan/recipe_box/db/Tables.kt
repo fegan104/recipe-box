@@ -20,14 +20,6 @@ object Users : UUIDTable("users") {
     val createdAt = timestamp("created_at")
 }
 
-/** Password login, until everyone has moved to passkeys. */
-object PasswordCredentials : Table("password_credentials") {
-    val userId = reference("user_id", Users, onDelete = ReferenceOption.CASCADE)
-    val passwordHash = varchar("password_hash", 100)
-    val updatedAt = timestamp("updated_at")
-    override val primaryKey = PrimaryKey(userId)
-}
-
 /** A passkey: the public half of a key pair whose private half stays on someone's device. */
 object PasskeyCredentials : Table("passkey_credentials") {
     /** The credential ID, base64url. */
@@ -140,4 +132,4 @@ object ShoppingItems : UUIDTable("shopping_items") {
     val createdAt = timestamp("created_at")
 }
 
-val allTables = arrayOf(Users, PasswordCredentials, PasskeyCredentials, PasskeyCeremonies, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems)
+val allTables = arrayOf(Users, PasskeyCredentials, PasskeyCeremonies, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems)

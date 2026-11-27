@@ -4,14 +4,19 @@ import com.frankegan.recipe_box.TestDatabase
 import com.frankegan.recipe_box.db.BoxMembers
 import com.frankegan.recipe_box.db.RecipeBoxes
 import com.frankegan.recipe_box.model.ApiError
-import com.frankegan.recipe_box.model.RegisterRequest
+import com.frankegan.recipe_box.model.CodeRequest
+import com.frankegan.recipe_box.model.CodeResult
+import com.frankegan.recipe_box.model.PasskeyCeremony
+import com.frankegan.recipe_box.model.PasskeyFinish
+import com.frankegan.recipe_box.passkeySignIn
+import com.frankegan.recipe_box.passkeySignUp
+import io.ktor.client.plugins.defaultRequest
 import com.frankegan.recipe_box.model.SessionResponse
 import com.frankegan.recipe_box.model.User
 import com.frankegan.recipe_box.module
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.basicAuth
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -39,21 +44,18 @@ class AuthTest {
         testApplication {
             application { module(db) }
             startApplication()
-            val client = createClient { install(ContentNegotiation) { json() } }
+            val client = createClient {
+                install(ContentNegotiation) { json() }
+                defaultRequest { contentType(ContentType.Application.Json) }
+            }
             val invite = assertNotNull(AuthService(db).bootstrapInvite())
             block(db, client, invite)
         }
     }
 
-    private suspend fun HttpClient.register(invite: String, username: String = "alex", password: String = "correct horse") =
-        post("/auth/register") {
-            contentType(ContentType.Application.Json)
-            setBody(RegisterRequest(invite, username, "Alex", password))
-        }
-
     @Test
-    fun registerThenUseSession() = authTest { db, client, invite ->
-        val response = client.register(invite)
+    fun signUpThenUseSession() = authTest { db, client, invite ->
+        val response = client.passkeySignUp(invite, "alex")
         assertEquals(HttpStatusCode.Created, response.status)
         val session = response.body<SessionResponse>()
         assertEquals("alex", session.user.username)
@@ -72,57 +74,45 @@ class AuthTest {
 
     @Test
     fun bootstrapInviteStopsOnceSomeoneSignsUp() = authTest { db, client, invite ->
-        client.register(invite)
+        client.passkeySignUp(invite, "alex")
         assertNull(AuthService(db).bootstrapInvite())
     }
 
     @Test
     fun firstRunInviteStopsWorkingOnceSomeoneSignsUp() = authTest { _, client, invite ->
-        client.register(invite, username = "alex")
-        assertEquals(HttpStatusCode.Forbidden, client.register(invite, username = "sam").status)
+        client.passkeySignUp(invite, "alex")
+        assertEquals(HttpStatusCode.Forbidden, client.passkeySignUp(invite, "sam").status)
+        assertEquals(HttpStatusCode.Forbidden, client.post("/auth/code") { setBody(CodeRequest(invite)) }.status)
     }
 
     @Test
     fun inviteCodesIgnoreCaseAndDashes() = authTest { _, client, invite ->
-        assertEquals(HttpStatusCode.Created, client.register(" ${invite.lowercase().replace("-", "")} ").status)
+        assertEquals(HttpStatusCode.Created, client.passkeySignUp(" ${invite.lowercase().replace("-", "")} ", "alex").status)
     }
 
     @Test
     fun unknownInviteIsRejected() = authTest { _, client, _ ->
-        assertEquals(HttpStatusCode.Forbidden, client.register("not-a-real-invite").status)
+        assertEquals(HttpStatusCode.Forbidden, client.passkeySignUp("not-a-real-invite", "alex").status)
     }
 
     @Test
-    fun weakInputIsRejected() = authTest { _, client, invite ->
-        val shortPassword = client.register(invite, password = "short")
-        assertEquals(HttpStatusCode.BadRequest, shortPassword.status)
-        assertEquals("Password must be at least 8 characters.", shortPassword.body<ApiError>().message)
-
-        assertEquals(HttpStatusCode.BadRequest, client.register(invite, username = "no spaces!").status)
-        // The invite wasn't used up by the failed attempts.
-        assertEquals(HttpStatusCode.Created, client.register(invite).status)
+    fun badUsernamesAreRejected() = authTest { _, client, invite ->
+        val bad = client.passkeySignUp(invite, "no spaces!")
+        assertEquals(HttpStatusCode.BadRequest, bad.status)
+        assertEquals("Username must be 3–32 characters: letters, numbers, '.', '_' or '-'.", bad.body<ApiError>().message)
+        // The invite wasn't used up by the failed attempt.
+        assertEquals(HttpStatusCode.Created, client.passkeySignUp(invite, "alex").status)
     }
 
     @Test
-    fun loginWithBasicAuthReturnsNewSession() = authTest { _, client, invite ->
-        client.register(invite)
-
-        val login = client.post("/auth/login") { basicAuth("ALEX", "correct horse") }
-        assertEquals(HttpStatusCode.OK, login.status)
-        val token = login.body<SessionResponse>().token
-        assertEquals(HttpStatusCode.OK, client.get("/me") { bearerAuth(token) }.status)
-    }
-
-    @Test
-    fun wrongPasswordOrUnknownUserIsUnauthorized() = authTest { _, client, invite ->
-        client.register(invite)
-        assertEquals(HttpStatusCode.Unauthorized, client.post("/auth/login") { basicAuth("alex", "wrong password") }.status)
-        assertEquals(HttpStatusCode.Unauthorized, client.post("/auth/login") { basicAuth("nobody", "correct horse") }.status)
+    fun passwordSignInIsGone() = authTest { _, client, _ ->
+        assertEquals(HttpStatusCode.NotFound, client.post("/auth/login").status)
+        assertEquals(HttpStatusCode.NotFound, client.post("/auth/register").status)
     }
 
     @Test
     fun logoutRevokesToken() = authTest { _, client, invite ->
-        val token = client.register(invite).body<SessionResponse>().token
+        val token = client.passkeySignUp(invite, "alex").body<SessionResponse>().token
         assertEquals(HttpStatusCode.NoContent, client.post("/auth/logout") { bearerAuth(token) }.status)
         assertEquals(HttpStatusCode.Unauthorized, client.get("/me") { bearerAuth(token) }.status)
     }

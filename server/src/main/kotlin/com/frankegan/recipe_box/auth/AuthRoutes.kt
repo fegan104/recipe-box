@@ -1,12 +1,10 @@
 package com.frankegan.recipe_box.auth
 
 import com.frankegan.recipe_box.model.CodeRequest
-import com.frankegan.recipe_box.model.RegisterRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.auth.Authentication
 import io.ktor.server.auth.authenticate
-import io.ktor.server.auth.basic
 import io.ktor.server.auth.bearer
 import io.ktor.server.auth.parseAuthorizationHeader
 import io.ktor.server.auth.principal
@@ -23,17 +21,11 @@ import io.ktor.server.plugins.ratelimit.rateLimit
 import com.frankegan.recipe_box.SIGN_IN_LIMIT
 import com.frankegan.recipe_box.ApiException
 
-const val AUTH_LOGIN = "login"
 const val AUTH_SESSION = "session"
 
 fun Application.installAuth(auth: AuthService) {
     install(Authentication) {
-        // Only used by POST /auth/login to trade a username and password for a session token.
-        basic(AUTH_LOGIN) {
-            realm = "recipe-box"
-            validate { credentials -> auth.verifyPassword(credentials.name, credentials.password) }
-        }
-        // Every other authenticated endpoint.
+        // Every authenticated endpoint: the session token from signing in.
         bearer(AUTH_SESSION) {
             realm = "recipe-box"
             authenticate { credential -> auth.userForToken(credential.token) }
@@ -43,19 +35,10 @@ fun Application.installAuth(auth: AuthService) {
 
 fun Route.authRoutes(auth: AuthService) {
     route("/auth") {
-        // Rate-limited before the password check, so failed guesses count too.
+        // Codes can be guessed, so tries are limited.
         rateLimit(SIGN_IN_LIMIT) {
             post("/code") {
                 call.respond(auth.checkCode(call.receive<CodeRequest>().code))
-            }
-            post("/register") {
-                val response = auth.register(call.receive<RegisterRequest>())
-                call.respond(HttpStatusCode.Created, response)
-            }
-            authenticate(AUTH_LOGIN) {
-                post("/login") {
-                    call.respond(auth.login(call.currentUser()))
-                }
             }
         }
         authenticate(AUTH_SESSION) {

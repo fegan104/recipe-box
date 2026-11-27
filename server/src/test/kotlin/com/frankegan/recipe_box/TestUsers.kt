@@ -4,7 +4,12 @@ import com.frankegan.recipe_box.auth.AuthService
 import com.frankegan.recipe_box.db.BoxMembers
 import com.frankegan.recipe_box.db.Invites
 import com.frankegan.recipe_box.db.RecipeBoxes
-import com.frankegan.recipe_box.model.RegisterRequest
+import com.frankegan.recipe_box.auth.SoftwareAuthenticator
+import com.frankegan.recipe_box.model.PasskeyCeremony
+import com.frankegan.recipe_box.model.PasskeyFinish
+import com.frankegan.recipe_box.model.PasskeySignUpRequest
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.isSuccess
 import com.frankegan.recipe_box.model.SessionResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -50,10 +55,7 @@ suspend fun ApplicationTestBuilder.signUp(db: Database, username: String): TestU
         code
     }
     val anonymous = createClient { install(ContentNegotiation) { json() } }
-    val session = anonymous.post("/auth/register") {
-        contentType(ContentType.Application.Json)
-        setBody(RegisterRequest(code, username, username.replaceFirstChar { it.uppercase() }, "password123"))
-    }.body<SessionResponse>()
+    val session = anonymous.passkeySignUp(code, username).body<SessionResponse>()
     if (borrowedBox != null) transaction(db) {
         BoxMembers.deleteWhere { (boxId eq borrowedBox) and (userId eq UUID.fromString(session.user.id)) }
     }
@@ -65,4 +67,35 @@ suspend fun ApplicationTestBuilder.signUp(db: Database, username: String): TestU
         }
     }
     return TestUser(client, session.user.id, session.token)
+}
+
+/**
+ * Creates an account through the API with a new passkey from [phone]. Returns the finishing
+ * response, or the starting one if that already failed (a bad code or username).
+ */
+suspend fun HttpClient.passkeySignUp(
+    code: String,
+    username: String,
+    displayName: String = username.replaceFirstChar { it.uppercase() },
+    phone: SoftwareAuthenticator = SoftwareAuthenticator(),
+): HttpResponse {
+    val start = post("/auth/passkey/sign-up/start") {
+        contentType(ContentType.Application.Json)
+        setBody(PasskeySignUpRequest(code, username, displayName))
+    }
+    if (!start.status.isSuccess()) return start
+    val prompt = start.body<PasskeyCeremony>()
+    return post("/auth/passkey/sign-up/finish") {
+        contentType(ContentType.Application.Json)
+        setBody(PasskeyFinish(prompt.ceremonyId, phone.create(prompt.options)))
+    }
+}
+
+/** Signs in through the API with [phone]'s passkey. */
+suspend fun HttpClient.passkeySignIn(phone: SoftwareAuthenticator): HttpResponse {
+    val prompt = post("/auth/passkey/sign-in/start") { contentType(ContentType.Application.Json) }.body<PasskeyCeremony>()
+    return post("/auth/passkey/sign-in/finish") {
+        contentType(ContentType.Application.Json)
+        setBody(PasskeyFinish(prompt.ceremonyId, phone.get(prompt.options)))
+    }
 }

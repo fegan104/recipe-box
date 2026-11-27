@@ -14,8 +14,10 @@ a Ktor server with Postgres sits behind them.
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/auth/register` | none (invite code in body) | Create an account and join the code's box; returns a session token |
-| `POST` | `/auth/login` | HTTP Basic | Trade username + password for a session token |
+| `POST` | `/auth/code` | none | Check a code (`{"code": …}`): an invite returns `{}`, the review code returns a session |
+| `POST` | `/auth/passkey/sign-up/start`, `…/finish` | none | Create an account from an invite with a new passkey; returns a session token |
+| `POST` | `/auth/passkey/sign-in/start`, `…/finish` | none | Sign in with a passkey; returns a session token |
+| `POST` | `/auth/passkey/add/start`, `…/finish` | Bearer | Add another passkey to your account |
 | `POST` | `/auth/logout` | Bearer | Revoke the current session |
 | `GET` | `/me` | Bearer | The signed-in user |
 | `GET` | `/health` | none | Liveness check |
@@ -35,6 +37,10 @@ a Ktor server with Postgres sits behind them.
 | `DELETE` | `/boxes/{id}/shopping` | Bearer | Clear the list (`?checked=true` clears only checked items) |
 | `PATCH` / `DELETE` | `/shopping/{itemId}` | Bearer | Check, uncheck or rename an item (`{"checked": …, "text": …}`) / remove it |
 | `GET` | `/boxes/{id}/shopping/events` | Bearer | Server-sent events: `changed` whenever anyone changes the list |
+
+Sign-in is passkeys only. Each `start` returns WebAuthn options for the device's prompt; `finish` takes the device's
+answer. Passkeys belong to the site in `PUBLIC_URL` (`https://recipes.frankegan.com`), and Android may use them because
+`/.well-known/assetlinks.json` lists the app's signing certificate (`ANDROID_CERT_SHA256`).
 
 Shopping-list change events are kept in the server's memory, so live updates reach everyone only when the server runs
 as **one instance** (Cloud Run `--max-instances=1`, plenty for a family). Apps listen only while the list is on screen,

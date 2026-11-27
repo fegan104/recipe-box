@@ -3,13 +3,11 @@ package com.frankegan.recipe_box.auth
 import com.frankegan.recipe_box.ApiException
 import com.frankegan.recipe_box.db.BoxMembers
 import com.frankegan.recipe_box.db.Invites
-import com.frankegan.recipe_box.db.PasswordCredentials
 import com.frankegan.recipe_box.db.RecipeBoxes
 import com.frankegan.recipe_box.db.Sessions
 import com.frankegan.recipe_box.db.Users
 import com.frankegan.recipe_box.db.query
 import com.frankegan.recipe_box.model.CodeResult
-import com.frankegan.recipe_box.model.RegisterRequest
 import com.frankegan.recipe_box.model.SessionResponse
 import com.frankegan.recipe_box.model.User
 import io.ktor.http.HttpStatusCode
@@ -55,29 +53,6 @@ class AuthService(
     private val inviteLifetime: Duration = Duration.ofDays(1),
 ) {
     private val usernameRegex = Regex("^[a-z0-9._-]{3,32}$")
-
-    suspend fun register(request: RegisterRequest): SessionResponse {
-        val (username, displayName) = checkNewAccount(request.username, request.displayName)
-        if (request.password.length < Passwords.MIN_LENGTH) {
-            throw ApiException(HttpStatusCode.BadRequest, "Password must be at least ${Passwords.MIN_LENGTH} characters.")
-        }
-        if (request.password.toByteArray().size > Passwords.MAX_BYTES) {
-            throw ApiException(HttpStatusCode.BadRequest, "Password is too long.")
-        }
-        // Hash before opening the transaction; bcrypt is slow on purpose.
-        val passwordHash = Passwords.hash(request.password)
-
-        return db.query {
-            val now = clock.instant()
-            val user = createAccount(request.inviteCode, username, displayName, now)
-            PasswordCredentials.insert {
-                it[PasswordCredentials.userId] = user.id
-                it[PasswordCredentials.passwordHash] = passwordHash
-                it[updatedAt] = now
-            }
-            SessionResponse(token = createSession(user.id, now), user = user.toDto())
-        }
-    }
 
     /**
      * A code typed on the sign-in screen. The review code signs into the review account;
@@ -176,22 +151,6 @@ class AuthService(
     /** Looks up a user by id. */
     fun JdbcTransaction.user(id: UUID): UserPrincipal? =
         Users.selectAll().where { Users.id eq id }.singleOrNull()?.toPrincipal()
-
-    /** Checks a username and password. Returns null if either is wrong. */
-    suspend fun verifyPassword(username: String, password: String): UserPrincipal? {
-        val row = db.query {
-            (Users innerJoin PasswordCredentials)
-                .selectAll()
-                .where { Users.username eq username.trim().lowercase() }
-                .singleOrNull()
-        }
-        val ok = Passwords.verify(password, row?.get(PasswordCredentials.passwordHash))
-        return if (ok) row!!.toPrincipal() else null
-    }
-
-    suspend fun login(user: UserPrincipal): SessionResponse = db.query {
-        SessionResponse(token = createSession(user.id, clock.instant()), user = user.toDto())
-    }
 
     suspend fun userForToken(token: String): UserPrincipal? = db.query {
         (Sessions innerJoin Users)

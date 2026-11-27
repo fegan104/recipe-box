@@ -1,5 +1,6 @@
 package com.frankegan.recipe_box.auth
 
+import com.frankegan.recipe_box.config.SignInConfig
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -22,7 +23,7 @@ import java.util.Base64
  * with them, answering the same WebAuthn JSON a browser or Android would. [origin] is where
  * it claims the prompt came from.
  */
-class SoftwareAuthenticator(private val origin: String = "http://localhost") {
+class SoftwareAuthenticator(private val origin: String = SignInConfig().publicUrl) {
     private class Passkey(val id: ByteArray, val keys: KeyPair, val userHandle: String, var signCount: Int = 0)
 
     private val passkeys = mutableListOf<Passkey>()

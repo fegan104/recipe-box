@@ -10,7 +10,8 @@ import com.frankegan.recipe_box.model.PasskeyCeremony
 import com.frankegan.recipe_box.model.PasskeyFinish
 import com.frankegan.recipe_box.model.PasskeySignUpRequest
 import com.frankegan.recipe_box.model.RecipeBox
-import com.frankegan.recipe_box.model.RegisterRequest
+import com.frankegan.recipe_box.passkeySignIn
+import com.frankegan.recipe_box.passkeySignUp
 import com.frankegan.recipe_box.model.SessionResponse
 import com.frankegan.recipe_box.model.User
 import com.frankegan.recipe_box.module
@@ -40,7 +41,6 @@ import kotlin.test.assertTrue
 
 class PasskeyTest {
     private val signIn = SignInConfig(
-        publicUrl = "http://localhost",
         androidCertSha256 = listOf("AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"),
     )
 
@@ -57,20 +57,10 @@ class PasskeyTest {
         }
     }
 
-    private suspend fun HttpClient.signUpWithPasskey(
-        invite: String,
-        phone: SoftwareAuthenticator,
-        username: String = "alex",
-    ): HttpResponse {
-        val ceremony = post("/auth/passkey/sign-up/start") { setBody(PasskeySignUpRequest(invite, username, "Alex")) }
-            .body<PasskeyCeremony>()
-        return post("/auth/passkey/sign-up/finish") { setBody(PasskeyFinish(ceremony.ceremonyId, phone.create(ceremony.options))) }
-    }
+    private suspend fun HttpClient.signUpWithPasskey(invite: String, phone: SoftwareAuthenticator, username: String = "alex") =
+        passkeySignUp(invite, username, "Alex", phone)
 
-    private suspend fun HttpClient.signInWithPasskey(phone: SoftwareAuthenticator): HttpResponse {
-        val ceremony = post("/auth/passkey/sign-in/start").body<PasskeyCeremony>()
-        return post("/auth/passkey/sign-in/finish") { setBody(PasskeyFinish(ceremony.ceremonyId, phone.get(ceremony.options))) }
-    }
+    private suspend fun HttpClient.signInWithPasskey(phone: SoftwareAuthenticator) = passkeySignIn(phone)
 
     @Test
     fun signUpThenSignInWithAPasskey() = passkeyTest { _, client, invite ->
@@ -133,7 +123,7 @@ class PasskeyTest {
     }
 
     @Test
-    fun aPasswordAccountCanAddAPasskey() = passkeyTest { db, _, _ ->
+    fun aSignedInPersonCanAddAnotherPasskey() = passkeyTest { db, _, _ ->
         val sam = signUp(db, "sam")
         val phone = SoftwareAuthenticator()
         val ceremony = sam.client.post("/auth/passkey/add/start").body<PasskeyCeremony>()
@@ -167,7 +157,7 @@ class PasskeyTest {
     @Test
     fun badCodesAndTheReviewUsernameAreRefused() = passkeyTest { _, client, invite ->
         assertEquals(HttpStatusCode.Forbidden, client.post("/auth/code") { setBody(CodeRequest("NOPE-NOPE")) }.status)
-        val taken = client.post("/auth/register") { setBody(RegisterRequest(invite, REVIEW_USERNAME, "Sneaky", "password123")) }
+        val taken = client.passkeySignUp(invite, REVIEW_USERNAME, "Sneaky")
         assertEquals(HttpStatusCode.Conflict, taken.status)
         assertEquals("That username is taken.", taken.body<ApiError>().message)
     }

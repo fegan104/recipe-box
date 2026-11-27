@@ -31,7 +31,6 @@ dependencies {
     implementation(libs.exposed.json)
     implementation(libs.postgresql)
     implementation(libs.hikari)
-    implementation(libs.bcrypt)
     implementation(libs.webauthn)
     implementation(libs.ktor.clientCio)
     implementation(libs.ktor.clientContentNegotiation)
