@@ -68,6 +68,8 @@ class RecipeBoxApi(
     }
 
     suspend fun logout(): Unit = send { post("auth/logout") }
+    /** Deletes the signed-in account for good. */
+    suspend fun deleteAccount(): Unit = send { delete("me") }
 
     /** An invite, or the review code (which signs straight in). */
     suspend fun checkCode(code: String): CodeResult = send { post("auth/code") { setBody(CodeRequest(code)) } }

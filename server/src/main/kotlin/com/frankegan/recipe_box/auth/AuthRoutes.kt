@@ -14,6 +14,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
@@ -50,6 +51,10 @@ fun Route.authRoutes(auth: AuthService) {
     authenticate(AUTH_SESSION) {
         get("/me") {
             call.respond(call.currentUser().toDto())
+        }
+        delete("/me") {
+            auth.deleteAccount(call.currentUser().id)
+            call.respond(HttpStatusCode.NoContent)
         }
     }
 }

@@ -17,12 +17,14 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -155,6 +157,26 @@ class AuthService(
             .where { (Sessions.tokenHash eq Tokens.sha256(token)) and (Sessions.expiresAt greater clock.instant()) }
             .singleOrNull()
             ?.toPrincipal()
+    }
+
+    /**
+     * Deletes an account and everything that's only theirs: passkeys, sessions, invites they
+     * made, and boxes nobody else is in. A box they own that others share passes to whoever
+     * joined it first, so nobody loses shared recipes. Recipes and shopping items they added
+     * to shared boxes stay in those boxes, no longer credited to anyone.
+     */
+    suspend fun deleteAccount(userId: UUID) = db.query {
+        RecipeBoxes.selectAll().where { RecipeBoxes.ownerId eq userId }.forEach { box ->
+            val boxId = box[RecipeBoxes.id]
+            val heir = BoxMembers.selectAll()
+                .where { (BoxMembers.boxId eq boxId) and (BoxMembers.userId neq userId) }
+                .orderBy(BoxMembers.joinedAt)
+                .firstOrNull()
+            if (heir == null) RecipeBoxes.deleteWhere { id eq boxId }
+            else RecipeBoxes.update({ RecipeBoxes.id eq boxId }) { it[ownerId] = heir[BoxMembers.userId] }
+        }
+        // The rest (passkeys, sessions, memberships, invites) goes with the user.
+        Users.deleteWhere { id eq userId }
     }
 
     suspend fun logout(token: String) {
