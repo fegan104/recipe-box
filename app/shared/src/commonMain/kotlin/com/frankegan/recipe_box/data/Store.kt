@@ -86,7 +86,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
 
     suspend fun renameBox(box: RecipeBox, name: String): RecipeBox {
         val renamed = box.copy(name = name.trim())
-        change(Pending.RenameBox(box.id, renamed.name)) { dao.upsertBoxes(listOf(renamed.toRow())) }
+        change(Pending.RenameBox(box.id, renamed.name)) { dao.updateBox(renamed.toRow()) }
         return renamed
     }
 
@@ -104,7 +104,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
 
     suspend fun updateRecipe(recipe: Recipe, content: RecipeContent): Recipe {
         val updated = recipe.copy(content = content, updatedAt = now())
-        change(Pending.UpdateRecipe(recipe.id, content)) { dao.upsertRecipes(listOf(updated.toRow())) }
+        change(Pending.UpdateRecipe(recipe.id, content)) { dao.updateRecipe(updated.toRow()) }
         return updated
     }
 
@@ -132,7 +132,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     private suspend fun editShoppingItem(itemId: String, text: String? = null, checked: Boolean? = null) =
         change(Pending.UpdateShopping(itemId, text, checked)) {
             val row = dao.shoppingItem(itemId) ?: return@change
-            dao.upsertShopping(listOf(row.copy(text = text ?: row.text, checked = checked ?: row.checked)))
+            dao.updateShopping(listOf(row.copy(text = text ?: row.text, checked = checked ?: row.checked)))
         }
 
     suspend fun deleteShoppingItem(itemId: String) = change(Pending.DeleteShopping(itemId)) { dao.deleteShoppingItem(itemId) }
@@ -140,7 +140,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     suspend fun reorderShopping(boxId: String, itemIds: List<String>) = change(Pending.ReorderShopping(boxId, itemIds)) {
         val rows = dao.shoppingNow(boxId).associateBy { it.id }
         val ordered = itemIds.mapNotNull { rows[it] } + rows.values.filter { it.id !in itemIds }
-        dao.upsertShopping(ordered.mapIndexed { i, row -> row.copy(position = i) })
+        dao.updateShopping(ordered.mapIndexed { i, row -> row.copy(position = i) })
     }
 
     suspend fun clearShopping(boxId: String, onlyChecked: Boolean) = change(Pending.ClearShopping(boxId, onlyChecked)) {

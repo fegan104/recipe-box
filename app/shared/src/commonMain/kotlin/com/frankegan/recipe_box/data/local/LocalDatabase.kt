@@ -9,6 +9,7 @@ import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
+import androidx.room3.Update
 import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -83,6 +84,11 @@ interface LocalDao {
     @Upsert suspend fun upsertBoxes(rows: List<BoxRow>)
     @Upsert suspend fun upsertRecipes(rows: List<RecipeRow>)
     @Upsert suspend fun upsertShopping(rows: List<ShoppingRow>)
+
+    // Plain updates for rows that are already there (an upsert would try inserting first).
+    @Update suspend fun updateBox(row: BoxRow)
+    @Update suspend fun updateRecipe(row: RecipeRow)
+    @Update suspend fun updateShopping(rows: List<ShoppingRow>)
 
     @Query("DELETE FROM boxes WHERE id = :id") suspend fun deleteBox(id: String)
     @Query("DELETE FROM recipes WHERE boxId = :boxId") suspend fun deleteRecipesIn(boxId: String)
