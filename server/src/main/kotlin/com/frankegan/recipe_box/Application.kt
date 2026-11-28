@@ -91,10 +91,26 @@ fun ApplicationCall.clientAddress(): String =
 /** Thrown from services to send a specific status and message to the client. */
 class ApiException(val status: HttpStatusCode, override val message: String) : RuntimeException(message)
 
-fun main() {
+fun main(args: Array<String>) {
     val config = AppConfig.fromEnv()
+    if (args.firstOrNull() == "recovery-code") return printRecoveryCode(config, username = args.getOrNull(1))
     embeddedServer(Netty, port = config.port, host = "0.0.0.0") { module(config) }
         .start(wait = true)
+}
+
+/**
+ * `server recovery-code <username>`: prints a one-time code that signs that person in, for
+ * when they've lost every device with their passkey. They enter it under "I have a code",
+ * then add a new passkey from the menu. Run it with DATABASE_URL pointing at the database.
+ */
+private fun printRecoveryCode(config: AppConfig, username: String?) {
+    requireNotNull(username) { "Usage: server recovery-code <username>" }
+    val (db, dataSource) = DatabaseFactory.connect(config.databaseUrl)
+    dataSource.use {
+        DatabaseFactory.createSchema(db)
+        val code = runBlocking { AuthService(db).createRecoveryCode(username) }
+        println(if (code == null) "No user called \"$username\"." else "Recovery code for $username (works once, for a day): $code")
+    }
 }
 
 fun Application.module(config: AppConfig) {
@@ -125,7 +141,7 @@ fun Application.module(
     // Nothing the app sends is anywhere near this; it just stops oversized uploads from eating memory.
     install(RequestBodyLimit) { bodyLimit { 1024L * 1024L } }
     install(RateLimit) {
-        // Slows down guessing codes (invites and the review code): 10 tries a minute per address.
+        // Slows down guessing codes (invites, recovery and review): 10 tries a minute per address.
         register(SIGN_IN_LIMIT) {
             rateLimiter(limit = 10, refillPeriod = 60.seconds)
             requestKey { call -> call.clientAddress() }

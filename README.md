@@ -14,7 +14,7 @@ a Ktor server with Postgres sits behind them.
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/auth/code` | none | Check a code (`{"code": …}`): an invite returns `{}`, the review code returns a session |
+| `POST` | `/auth/code` | none | Check a code (`{"code": …}`): an invite returns `{}`, a recovery or review code returns a session |
 | `POST` | `/auth/passkey/sign-up/start`, `…/finish` | none | Create an account from an invite with a new passkey; returns a session token |
 | `POST` | `/auth/passkey/sign-in/start`, `…/finish` | none | Sign in with a passkey; returns a session token |
 | `POST` | `/auth/passkey/add/start`, `…/finish` | Bearer | Add another passkey to your account |
@@ -41,6 +41,15 @@ a Ktor server with Postgres sits behind them.
 Sign-in is passkeys only. Each `start` returns WebAuthn options for the device's prompt; `finish` takes the device's
 answer. Passkeys belong to the site in `PUBLIC_URL` (`https://recipes.frankegan.com`), and Android may use them because
 `/.well-known/assetlinks.json` lists the app's signing certificate (`ANDROID_CERT_SHA256`).
+
+**Lost every device?** Make a one-time recovery code, which works for a day. With `DATABASE_URL` pointing at the
+database:
+
+```bash
+./server/build/install/server/bin/server recovery-code <username>
+```
+
+They enter it under **I have a code**, which signs them in, then add a new passkey from the boxes menu.
 
 Shopping-list change events are kept in the server's memory, so live updates reach everyone only when the server runs
 as **one instance** (Cloud Run `--max-instances=1`, plenty for a family). Apps listen only while the list is on screen,
