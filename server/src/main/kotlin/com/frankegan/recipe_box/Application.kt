@@ -8,6 +8,7 @@ import com.frankegan.recipe_box.config.SignInConfig
 import com.frankegan.recipe_box.auth.authRoutes
 import com.frankegan.recipe_box.auth.installAuth
 import com.frankegan.recipe_box.config.AppConfig
+import com.frankegan.recipe_box.db.Changes
 import com.frankegan.recipe_box.db.DatabaseFactory
 import com.frankegan.recipe_box.importer.GeminiRecipeParser
 import com.frankegan.recipe_box.importer.HttpPageFetcher
@@ -21,6 +22,7 @@ import com.frankegan.recipe_box.recipes.SharingService
 import com.frankegan.recipe_box.recipes.sharingRoutes
 import com.frankegan.recipe_box.shopping.ShoppingService
 import com.frankegan.recipe_box.shopping.shoppingRoutes
+import com.frankegan.recipe_box.sync.syncRoutes
 import com.frankegan.recipe_box.recipes.recipeRoutes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -167,9 +169,11 @@ fun Application.module(
         assetLinks(signIn)
         authRoutes(auth)
         passkeyRoutes(PasskeyService(db, auth, signIn))
-        recipeRoutes(RecipeService(db))
-        sharingRoutes(SharingService(db))
+        val changes = Changes()
+        recipeRoutes(RecipeService(db, changes))
+        sharingRoutes(SharingService(db, changes))
         importRoutes(ImportService(db, fetcher, parser))
-        shoppingRoutes(ShoppingService(db), db)
+        shoppingRoutes(ShoppingService(db, changes), db)
+        syncRoutes(db, changes)
     }
 }

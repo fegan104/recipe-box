@@ -1,5 +1,8 @@
 package com.frankegan.recipe_box.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.collectAsState
+import com.frankegan.recipe_box.data.Store
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,9 +51,13 @@ import recipe_box.app.shared.generated.resources.search
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSearch: () -> Unit, onSignOut: () -> Unit) {
-    val boxes = rememberLoadable(Unit) { api.boxes() }
+fun BoxesScreen(api: RecipeBoxApi, store: Store, user: User, onOpen: (RecipeBox) -> Unit, onSearch: () -> Unit, onSignOut: () -> Unit) {
+    val saved by store.boxes().collectAsState(initial = null)
+    val synced by store.synced.collectAsState()
+    // Everyone has at least one box, so none means the first download hasn't arrived yet.
+    val boxes = saved?.takeIf { it.isNotEmpty() || synced }
     val snackbar = remember { SnackbarHostState() }
+    ShowSyncErrors(store, snackbar)
     val scope = rememberCoroutineScope()
     var creating by rememberSaveable { mutableStateOf(false) }
     var joining by rememberSaveable { mutableStateOf(false) }
@@ -90,7 +97,7 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LoadedContent(boxes, Modifier.padding(padding)) { list ->
+        Loaded(boxes, Modifier.padding(padding)) { list ->
             // Boxes sit on the counter like recipe tins, each in its own color.
             LazyVerticalGrid(
                 modifier = Modifier.readableWidth(max = 1100.dp),
@@ -115,7 +122,11 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
             confirm = "Join",
             onConfirm = { code ->
                 joining = false
-                scope.attempt(snackbar) { onOpen(api.join(code)) }
+                scope.attempt(snackbar) {
+                    val box = api.join(code)
+                    store.requestSync()
+                    onOpen(box)
+                }
             },
             onDismiss = { joining = false },
         )
@@ -127,7 +138,7 @@ fun BoxesScreen(api: RecipeBoxApi, user: User, onOpen: (RecipeBox) -> Unit, onSe
             confirm = "Create",
             onConfirm = { name ->
                 creating = false
-                scope.attempt(snackbar) { onOpen(api.createBox(name)) }
+                scope.launch { onOpen(store.createBox(name)) }
             },
             onDismiss = { creating = false },
         )

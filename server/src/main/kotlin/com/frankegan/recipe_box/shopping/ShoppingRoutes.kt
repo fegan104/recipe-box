@@ -33,7 +33,7 @@ fun Route.shoppingRoutes(shopping: ShoppingService, db: Database) = authenticate
         get { call.respond(shopping.items(call.userId, call.uuid("boxId"))) }
         post {
             val request = call.receive<AddShoppingItems>()
-            call.respond(shopping.add(call.userId, call.uuid("boxId"), request.texts, request.recipeId?.toUuid()))
+            call.respond(shopping.add(call.userId, call.uuid("boxId"), request.texts, request.recipeId?.toUuid(), request.ids?.map { it.toUuid() }))
         }
         put("/order") {
             val ids = call.receive<ReorderShoppingItems>().itemIds.map { it.toUuid() }
@@ -45,8 +45,8 @@ fun Route.shoppingRoutes(shopping: ShoppingService, db: Database) = authenticate
             call.respond(shopping.clear(call.userId, call.uuid("boxId"), onlyChecked))
         }
         /**
-         * Live updates: a "changed" event whenever anyone changes this box's list.
-         * Clients fetch the list again when they get one.
+         * Live updates: a "changed" event whenever anything in this box changes.
+         * Clients fetch the list again when they get one. Older apps use this; newer ones use /events.
          */
         get("/events") {
             // Check membership before the stream starts; once it has, the response is already 200.
@@ -58,7 +58,7 @@ fun Route.shoppingRoutes(shopping: ShoppingService, db: Database) = authenticate
                 SSEServerContent(call) {
                     heartbeat { period = 25.seconds }
                     send(ServerSentEvent(event = "ready"))
-                    shopping.changes.filter { it == boxId }.collect { send(ServerSentEvent(event = "changed")) }
+                    shopping.changes.all.filter { it.boxId == boxId }.collect { send(ServerSentEvent(event = "changed")) }
                 },
             )
         }

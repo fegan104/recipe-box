@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room3)
 }
 
 kotlin {
@@ -41,6 +43,7 @@ kotlin {
             implementation(libs.androidx.credentials)
             // Passkeys on Android versions before 14 go through Google Play services.
             implementation(libs.androidx.credentials.playServices)
+            implementation(libs.androidx.sqlite.bundled)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
@@ -58,12 +61,16 @@ kotlin {
             implementation(libs.ktor.clientContentNegotiation)
             implementation(libs.ktor.serializationJson)
             implementation(libs.reorderable)
+            implementation(libs.androidx.room3.runtime)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
         wasmJsMain.dependencies {
             implementation(libs.ktor.clientJs)
+            implementation(libs.androidx.sqlite.web)
+            // The worker that runs SQLite for the web app; see web-worker/worker.js.
+            implementation(npm("@androidx/sqlite-web-worker", file("web-worker")))
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)
@@ -73,4 +80,10 @@ kotlin {
 
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
+    add("kspAndroid", libs.androidx.room3.compiler)
+    add("kspWasmJs", libs.androidx.room3.compiler)
+}
+
+room3 {
+    schemaDirectory("$projectDir/schemas")
 }

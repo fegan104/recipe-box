@@ -1,15 +1,11 @@
 package com.frankegan.recipe_box.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,26 +58,6 @@ fun <T> rememberLoadable(key: Any?, load: suspend () -> T): Loadable<T> {
     val loadable = remember(key) { Loadable(load) }
     LaunchedEffect(loadable) { loadable.reload() }
     return loadable
-}
-
-/** Shows a spinner, an error with a retry button, or [content]. */
-@Composable
-fun <T> LoadedContent(loadable: Loadable<T>, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
-    val value = loadable.value
-    val error = loadable.error
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    when {
-        value != null -> content(value)
-        error != null -> Column(
-            modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(error, style = MaterialTheme.typography.bodyLarge)
-            Button(onClick = { scope.launch { loadable.reload() } }) { Text("Try again") }
-        }
-        else -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-    }
 }
 
 /** Runs a server action, showing any error in the snackbar. */
@@ -155,3 +131,16 @@ fun ConfirmDialog(title: String, message: String, confirm: String, onConfirm: ()
 /** Keeps text-heavy screens a comfortable reading width on big screens, centered. Phones are unaffected. */
 fun Modifier.readableWidth(max: androidx.compose.ui.unit.Dp = 720.dp): Modifier =
     fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = max)
+
+/** Tells the user, in [snackbar], about changes the server turned down when syncing. */
+@Composable
+fun ShowSyncErrors(store: com.frankegan.recipe_box.data.Store, snackbar: androidx.compose.material3.SnackbarHostState) {
+    androidx.compose.runtime.LaunchedEffect(store) { store.errors.collect { snackbar.showSnackbar(it) } }
+}
+
+/** Shows a spinner until [value] is there, then [content]. */
+@Composable
+fun <T> Loaded(value: T?, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
+    if (value != null) content(value)
+    else Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}

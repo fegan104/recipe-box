@@ -1,5 +1,7 @@
 package com.frankegan.recipe_box.ui
 
+import androidx.compose.runtime.collectAsState
+import com.frankegan.recipe_box.data.Store
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -110,15 +112,15 @@ fun NewRecipeDialog(api: RecipeBoxApi, boxId: String, onTypeIt: () -> Unit, onIm
 /** Something shared into the app from elsewhere: pick the box to import it into. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImportSharedScreen(api: RecipeBoxApi, text: String, onImported: (String, ImportResult) -> Unit, onBack: () -> Unit) {
-    val boxes = rememberLoadable(Unit) { api.boxes() }
+fun ImportSharedScreen(api: RecipeBoxApi, store: Store, text: String, onImported: (String, ImportResult) -> Unit, onBack: () -> Unit) {
+    val boxes by store.boxes().collectAsState(initial = null)
     val importer = remember { Importer(api) }
     val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Import into…") }, navigationIcon = { BackButton(onBack) }) },
     ) { padding ->
-        LoadedContent(boxes, Modifier.padding(padding)) { list ->
+        Loaded(boxes, Modifier.padding(padding)) { list ->
             LazyColumn(contentPadding = padding) {
                 item {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -1,5 +1,7 @@
 package com.frankegan.recipe_box.ui
 
+import androidx.compose.runtime.collectAsState
+import com.frankegan.recipe_box.data.Store
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,12 +31,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.frankegan.recipe_box.data.ApiException
-import com.frankegan.recipe_box.data.RecipeBoxApi
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
-import com.frankegan.recipe_box.model.RecipeSearchResult
-import kotlinx.coroutines.delay
 
 /**
  * Search recipes by title, description, ingredients or steps: across all your boxes,
@@ -42,27 +40,12 @@ import kotlinx.coroutines.delay
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchScreen(api: RecipeBoxApi, box: RecipeBox?, onOpenRecipe: (Recipe) -> Unit, onBack: () -> Unit) {
+fun SearchScreen(store: Store, box: RecipeBox?, onOpenRecipe: (Recipe) -> Unit, onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<RecipeSearchResult>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    // Searches the recipes on the device, so it works offline and keeps up as you type.
+    val results by remember(query, box?.id) { store.search(query, box?.id) }.collectAsState(initial = null)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-
-    // Wait for a pause in typing before asking the server.
-    LaunchedEffect(query) {
-        if (query.isBlank()) {
-            results = null
-            return@LaunchedEffect
-        }
-        delay(250)
-        try {
-            results = api.search(query, box?.id)
-            error = null
-        } catch (e: ApiException) {
-            error = e.message
-        }
-    }
 
     Scaffold(
         topBar = {
@@ -95,7 +78,6 @@ fun SearchScreen(api: RecipeBoxApi, box: RecipeBox?, onOpenRecipe: (Recipe) -> U
             }
             val list = results
             when {
-                error != null -> item { Hint(error.orEmpty()) }
                 query.isBlank() -> item { Hint("Searches titles, ingredients and steps.") }
                 list == null -> Unit // Still waiting for the first answer.
                 list.isEmpty() -> item { Hint("Nothing matches “${query.trim()}”.") }

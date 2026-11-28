@@ -50,11 +50,13 @@ data class RecipeBox(
     val ownerId: String,
 )
 
+/** Creates or renames a box. A new box can bring its own [id], made by the app, so it can be created offline. */
 @Serializable
-data class BoxRequest(val name: String)
+data class BoxRequest(val name: String, val id: String? = null)
 
+/** Copies a recipe into [boxId]; [id], if given, is the copy's id. */
 @Serializable
-data class CopyRecipeRequest(val boxId: String)
+data class CopyRecipeRequest(val boxId: String, val id: String? = null)
 
 /**
  * An invite code, valid until [expiresAt] (ISO-8601). With a [boxId] it also adds whoever
@@ -90,9 +92,9 @@ data class ShoppingItem(
     val recipeId: String? = null,
 )
 
-/** Adds lines to the end of a shopping list, e.g. a recipe's scaled ingredients. */
+/** Adds lines to the end of a shopping list, e.g. a recipe's scaled ingredients. [ids], if given, match [texts] one to one. */
 @Serializable
-data class AddShoppingItems(val texts: List<String>, val recipeId: String? = null)
+data class AddShoppingItems(val texts: List<String>, val recipeId: String? = null, val ids: List<String>? = null)
 
 /** Changes one item. Fields left null stay as they are. */
 @Serializable
@@ -105,3 +107,15 @@ data class ReorderShoppingItems(val itemIds: List<String>)
 /** A search hit: the recipe and the name of the box it's in. */
 @Serializable
 data class RecipeSearchResult(val recipe: Recipe, val boxName: String)
+
+/** Everything the user can see, for the app's offline copy: their boxes, the recipes in them and each box's shopping list. */
+@Serializable
+data class SyncData(
+    val boxes: List<RecipeBox>,
+    val recipes: List<Recipe>,
+    val shopping: List<BoxShopping>,
+)
+
+/** One box's shopping list, in order. */
+@Serializable
+data class BoxShopping(val boxId: String, val items: List<ShoppingItem>)

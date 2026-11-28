@@ -1,5 +1,8 @@
 package com.frankegan.recipe_box.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.collectAsState
+import com.frankegan.recipe_box.data.Store
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,12 +53,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.frankegan.recipe_box.data.RecipeBoxApi
 import com.frankegan.recipe_box.model.Ingredient
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
@@ -69,9 +70,10 @@ import recipe_box.app.shared.generated.resources.remove
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (Recipe) -> Unit, onBack: () -> Unit) {
-    val recipe = rememberLoadable(recipeId) { api.recipe(recipeId) }
+fun RecipeScreen(store: Store, recipeId: String, notice: String?, onEdit: (Recipe) -> Unit, onBack: () -> Unit) {
+    val recipe by store.recipe(recipeId).collectAsState(initial = null)
     val snackbar = remember { SnackbarHostState() }
+    ShowSyncErrors(store, snackbar)
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     var copying by rememberSaveable { mutableStateOf(false) }
@@ -95,20 +97,20 @@ fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (
             TopAppBar(
                 title = {
                     AnimatedVisibility(titleScrolledAway, enter = fadeIn(), exit = fadeOut()) {
-                        Text(recipe.value?.content?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(recipe?.content?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    recipe.value?.let { loaded ->
+                    recipe?.let { loaded ->
                         IconButton(onClick = { onEdit(loaded) }) { Icon(Res.drawable.edit, "Edit") }
                         val items = listOfNotNull(
                             MenuItem("Add to shopping list") {
                                 // Adds the ingredients at the yield being viewed, so a doubled recipe adds doubled amounts.
                                 val factor = (servings ?: loaded.content.servings).toDouble() / loaded.content.servings
-                                scope.attempt(snackbar) {
+                                scope.launch {
                                     val texts = loaded.content.ingredients.map { it.scaledBy(factor).displayText() }
-                                    api.addToShopping(loaded.boxId, texts, loaded.id)
+                                    store.addToShopping(loaded.boxId, texts, loaded.id)
                                     snackbar.showSnackbar("Added ${texts.size} items to the shopping list")
                                 }
                             },
@@ -124,20 +126,20 @@ fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LoadedContent(recipe, Modifier.padding(padding)) {
+        Loaded(recipe, Modifier.padding(padding)) {
             RecipeDetails(it, servings ?: it.content.servings, { servings = it }, list, Modifier.padding(padding))
         }
     }
 
-    val loaded = recipe.value ?: return
+    val loaded = recipe ?: return
     if (copying) {
         CopyDialog(
-            api = api,
+            store = store,
             fromBoxId = loaded.boxId,
             onCopy = { box ->
                 copying = false
-                scope.attempt(snackbar) {
-                    api.copyRecipe(loaded.id, box.id)
+                scope.launch {
+                    store.copyRecipe(loaded, box.id)
                     snackbar.showSnackbar("Copied to ${box.name}")
                 }
             },
@@ -151,8 +153,8 @@ fun RecipeScreen(api: RecipeBoxApi, recipeId: String, notice: String?, onEdit: (
             confirm = "Delete",
             onConfirm = {
                 deleting = false
-                scope.attempt(snackbar) {
-                    api.deleteRecipe(loaded.id)
+                scope.launch {
+                    store.deleteRecipe(loaded.id)
                     onBack()
                 }
             },
@@ -324,16 +326,16 @@ private fun StepRow(number: Int, text: String, done: Boolean, onToggle: () -> Un
 
 /** Picks one of the user's other boxes to copy into. */
 @Composable
-private fun CopyDialog(api: RecipeBoxApi, fromBoxId: String, onCopy: (RecipeBox) -> Unit, onDismiss: () -> Unit) {
-    val boxes = rememberLoadable(Unit) { api.boxes().filter { it.id != fromBoxId } }
+private fun CopyDialog(store: Store, fromBoxId: String, onCopy: (RecipeBox) -> Unit, onDismiss: () -> Unit) {
+    val boxes by store.boxes().collectAsState(initial = null)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Copy to…") },
         text = {
             Column {
-                val list = boxes.value
+                val list = boxes?.filter { it.id != fromBoxId }
                 when {
-                    list == null -> Text(boxes.error ?: "Loading…")
+                    list == null -> Text("Loading…")
                     list.isEmpty() -> Text("You don't have another box yet.")
                     else -> list.forEach { box ->
                         ListItem(

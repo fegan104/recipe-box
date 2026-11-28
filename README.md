@@ -20,29 +20,37 @@ a Ktor server with Postgres sits behind them.
 | `POST` | `/auth/logout` | Bearer | Revoke the current session |
 | `GET` | `/me` | Bearer | The signed-in user |
 | `GET` | `/health` | none | Liveness check |
-| `GET` / `POST` | `/boxes` | Bearer | Your boxes / create one |
+| `GET` | `/sync` | Bearer | Everything you can see (boxes, recipes, shopping lists), for the app's offline copy |
+| `GET` | `/events` | Bearer | Server-sent events: `changed` whenever anything in your boxes changes |
+| `GET` / `POST` | `/boxes` | Bearer | Your boxes / create one (`{"name": …, "id": …}`) |
 | `PUT` / `DELETE` | `/boxes/{id}` | Bearer | Rename (any member) / delete (owner only) |
-| `GET` / `POST` | `/boxes/{id}/recipes` | Bearer | A box's recipes / add one |
+| `GET` / `POST` | `/boxes/{id}/recipes` | Bearer | A box's recipes / add one (`?id=` to choose its id) |
 | `GET` / `PUT` / `DELETE` | `/recipes/{id}` | Bearer | Read, edit or delete a recipe |
 | `GET` | `/search?q=…&boxId=…` | Bearer | Recipes in your boxes (or one box) matching every word, in title, description, ingredients or steps |
-| `POST` | `/recipes/{id}/copy` | Bearer | Copy into another of your boxes (`{"boxId": …}`) |
+| `POST` | `/recipes/{id}/copy` | Bearer | Copy into another of your boxes (`{"boxId": …, "id": …}`) |
 | `POST` | `/boxes/{id}/invites` | Bearer | Make an invite code for a box (any member; valid 7 days, reusable) |
 | `POST` | `/invites/join` | Bearer | Join a box with a code (`{"code": …}`) |
 | `GET` | `/boxes/{id}/members` | Bearer | Who's in a box |
 | `DELETE` | `/boxes/{id}/members/{userId}` | Bearer | Leave (your own id) or, as owner, remove someone |
 | `POST` | `/boxes/{id}/import` | Bearer | Turn a link or pasted recipe text into a draft (`{"input": …, "fresh": false}`) |
-| `GET` / `POST` | `/boxes/{id}/shopping` | Bearer | The box's shopping list / add items (`{"texts": […], "recipeId": …}`) |
+| `GET` / `POST` | `/boxes/{id}/shopping` | Bearer | The box's shopping list / add items (`{"texts": […], "recipeId": …, "ids": […]}`) |
 | `PUT` | `/boxes/{id}/shopping/order` | Bearer | Reorder (`{"itemIds": […]}`, top to bottom) |
 | `DELETE` | `/boxes/{id}/shopping` | Bearer | Clear the list (`?checked=true` clears only checked items) |
 | `PATCH` / `DELETE` | `/shopping/{itemId}` | Bearer | Check, uncheck or rename an item (`{"checked": …, "text": …}`) / remove it |
-| `GET` | `/boxes/{id}/shopping/events` | Bearer | Server-sent events: `changed` whenever anyone changes the list |
+| `GET` | `/boxes/{id}/shopping/events` | Bearer | Server-sent events for one box (for older apps; newer ones use `/events`) |
 
 Sign-in is passkeys only. Each `start` returns WebAuthn options for the device's prompt; `finish` takes the device's
 answer. Passkeys belong to the site in `PUBLIC_URL` (`https://recipes.frankegan.com`), and Android may use them because
 `/.well-known/assetlinks.json` lists the app's signing certificate (`ANDROID_CERT_SHA256`).
 
-Shopping-list change events are kept in the server's memory, so live updates reach everyone only when the server runs
-as **one instance** (Cloud Run `--max-instances=1`, plenty for a family). Apps listen only while the list is on screen,
+The apps are **offline first**: they keep a copy of everything in a local database (Room; on the web, SQLite in the
+browser's private file storage) and show only that, so nothing waits on the network. Each change is saved there at once
+and queued; syncing sends the queue in order, then downloads `/sync` and replaces the local copy if nothing new was
+queued meanwhile. Things the app creates carry ids it made, and creating something again with the same id returns what's
+there, so a resent change never makes a duplicate. If two people change the same thing, the last to reach the server wins.
+
+Change events are kept in the server's memory, so live updates reach everyone only when the server runs as
+**one instance** (Cloud Run `--max-instances=1`, plenty for a family). Apps listen only while they're on screen,
 so an idle phone doesn't keep the server awake.
 
 ### Recipe import
