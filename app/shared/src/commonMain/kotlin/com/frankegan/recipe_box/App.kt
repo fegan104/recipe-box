@@ -1,5 +1,11 @@
 package com.frankegan.recipe_box
 
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.Job
+import com.frankegan.recipe_box.data.local.LocalDatabase
+import com.frankegan.recipe_box.data.Store
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,17 +52,29 @@ sealed interface Screen {
     data class ImportShared(val text: String) : Screen
 }
 
-class AppViewModel(serverUrl: String, private val store: SessionStore) : ViewModel() {
-    var session by mutableStateOf(store.load()?.let { runCatching { Json.decodeFromString<SessionResponse>(it) }.getOrNull() })
+class AppViewModel(serverUrl: String, private val sessions: SessionStore, database: LocalDatabase) : ViewModel() {
+    var session by mutableStateOf(sessions.load()?.let { runCatching { Json.decodeFromString<SessionResponse>(it) }.getOrNull() })
         private set
 
     val backStack = mutableStateListOf<Screen>(Screen.Boxes)
 
     val api = RecipeBoxApi(serverUrl, token = { session?.token }, onUnauthorized = ::forget)
+    val store = Store(database, api, myId = { session?.user?.id })
+    private var syncing: Job? = null
+
+    init {
+        if (session != null) startSyncing()
+    }
 
     fun signedIn(newSession: SessionResponse) {
-        store.save(Json.encodeToString(newSession))
+        sessions.save(Json.encodeToString(newSession))
         session = newSession
+        startSyncing()
+    }
+
+    private fun startSyncing() {
+        syncing?.cancel()
+        syncing = viewModelScope.launch { store.run() }
     }
 
     fun signOut() {
@@ -67,15 +85,16 @@ class AppViewModel(serverUrl: String, private val store: SessionStore) : ViewMod
     }
 
     private fun forget() {
-        store.save(null)
+        sessions.save(null)
         session = null
+        syncing?.cancel()
+        viewModelScope.launch { store.clear() }
         backStack.clear()
         backStack.add(Screen.Boxes)
     }
 
     fun open(screen: Screen) = backStack.add(screen)
     fun back() = backStack.removeLastOrNull()
-    fun replace(screen: Screen) { backStack[backStack.lastIndex] = screen }
 
     /** After an import: review the draft, or open the copy the box already has. */
     fun imported(boxId: String, result: ImportResult) {
@@ -88,9 +107,15 @@ class AppViewModel(serverUrl: String, private val store: SessionStore) : ViewMod
 }
 
 @Composable
-fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = null, onSharedTextUsed: () -> Unit = {}) {
+fun App(
+    serverUrl: String,
+    sessionStore: SessionStore,
+    database: LocalDatabase,
+    sharedText: String? = null,
+    onSharedTextUsed: () -> Unit = {},
+) {
     KitchenTheme {
-        val app = viewModel { AppViewModel(serverUrl, sessionStore) }
+        val app = viewModel { AppViewModel(serverUrl, sessionStore, database) }
         val session = app.session
         // On the web, the browser's back and forward buttons move through screens.
         SyncBrowserHistory(depth = if (session == null) 0 else app.backStack.size - 1, onBack = { app.back() })
@@ -106,10 +131,17 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
                 onSharedTextUsed()
             }
         }
+        // While the app is on screen, sync whenever anything changes on the server (or the
+        // connection comes back). In the background it stops, so an idle phone doesn't keep the server awake.
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(session.token) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.api.changes().collect { app.store.requestSync() } }
+        }
         BackHandler(enabled = app.backStack.size > 1) { app.back() }
         when (val screen = app.backStack.last()) {
             Screen.Boxes -> BoxesScreen(
                 api = app.api,
+                store = app.store,
                 user = session.user,
                 onOpen = { app.open(Screen.Box(it)) },
                 onSearch = { app.open(Screen.Search(box = null)) },
@@ -117,18 +149,18 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
             )
             is Screen.Box -> BoxScreen(
                 api = app.api,
-                box = screen.box,
+                store = app.store,
+                opened = screen.box,
                 myId = session.user.id,
                 onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
                 onNewRecipe = { app.open(Screen.EditRecipe(screen.box.id, recipe = null)) },
                 onImported = { app.imported(screen.box.id, it) },
-                onRenamed = { app.replace(Screen.Box(it)) },
                 onShopping = { app.open(Screen.Shopping(screen.box)) },
                 onSearch = { app.open(Screen.Search(screen.box)) },
                 onBack = app::back,
             )
             is Screen.RecipeDetail -> RecipeScreen(
-                api = app.api,
+                store = app.store,
                 recipeId = screen.recipeId,
                 notice = screen.notice,
                 onEdit = { app.open(Screen.EditRecipe(it.boxId, it)) },
@@ -136,6 +168,7 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
             )
             is Screen.EditRecipe -> EditRecipeScreen(
                 api = app.api,
+                store = app.store,
                 boxId = screen.boxId,
                 recipe = screen.recipe,
                 draft = screen.draft,
@@ -146,14 +179,15 @@ fun App(serverUrl: String, sessionStore: SessionStore, sharedText: String? = nul
                 onBack = app::back,
             )
             is Screen.Search -> SearchScreen(
-                api = app.api,
+                store = app.store,
                 box = screen.box,
                 onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
                 onBack = app::back,
             )
-            is Screen.Shopping -> ShoppingScreen(api = app.api, box = screen.box, onBack = app::back)
+            is Screen.Shopping -> ShoppingScreen(store = app.store, box = screen.box, onBack = app::back)
             is Screen.ImportShared -> ImportSharedScreen(
                 api = app.api,
+                store = app.store,
                 text = screen.text,
                 onImported = { boxId, result ->
                     app.back()

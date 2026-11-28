@@ -1,5 +1,6 @@
 package com.frankegan.recipe_box
 
+import com.frankegan.recipe_box.data.local.localDatabase
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,10 +17,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) receive(intent)
         val sessionStore = AndroidSessionStore(applicationContext)
+        val database = localDatabase(applicationContext)
         setContent {
             App(
                 serverUrl = BuildConfig.SERVER_URL,
                 sessionStore = sessionStore,
+                database = database,
                 sharedText = sharedText.value,
                 onSharedTextUsed = { sharedText.value = null },
             )

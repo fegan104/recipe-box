@@ -14,10 +14,10 @@ import com.frankegan.recipe_box.model.JoinRequest
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
-import com.frankegan.recipe_box.model.RecipeSearchResult
 import com.frankegan.recipe_box.model.ReorderShoppingItems
 import com.frankegan.recipe_box.model.SessionResponse
 import com.frankegan.recipe_box.model.ShoppingItem
+import com.frankegan.recipe_box.model.SyncData
 import com.frankegan.recipe_box.model.UpdateShoppingItem
 import com.frankegan.recipe_box.model.User
 import io.ktor.client.HttpClient
@@ -46,8 +46,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.json.Json
 
-/** An error to show the user: the server's message, or a connection problem. */
-class ApiException(override val message: String) : Exception(message)
+/** An error to show the user: the server's message, or a connection problem when [offline]. */
+class ApiException(override val message: String, val offline: Boolean = false) : Exception(message)
 
 /** The server's API. [token] is read for every request; [onUnauthorized] runs when the server rejects it. */
 class RecipeBoxApi(
@@ -87,8 +87,7 @@ class RecipeBoxApi(
         send<Unit> { post("auth/passkey/add/finish") { setBody(PasskeyFinish(prompt.ceremonyId, answer)) } }
     }
 
-    suspend fun boxes(): List<RecipeBox> = send { get("boxes") }
-    suspend fun createBox(name: String): RecipeBox = send { post("boxes") { setBody(BoxRequest(name)) } }
+    suspend fun createBox(name: String, id: String? = null): RecipeBox = send { post("boxes") { setBody(BoxRequest(name, id)) } }
     suspend fun renameBox(boxId: String, name: String): RecipeBox = send { put("boxes/$boxId") { setBody(BoxRequest(name)) } }
     suspend fun deleteBox(boxId: String): Unit = send { delete("boxes/$boxId") }
 
@@ -100,23 +99,16 @@ class RecipeBoxApi(
     /** Removes someone from a box; pass your own id to leave it. */
     suspend fun removeMember(boxId: String, userId: String): Unit = send { delete("boxes/$boxId/members/$userId") }
 
-    /** Recipes matching [query] in all your boxes, or only in [boxId]. */
-    suspend fun search(query: String, boxId: String? = null): List<RecipeSearchResult> =
-        send { get("search") { parameter("q", query); boxId?.let { parameter("boxId", it) } } }
-
-    suspend fun recipes(boxId: String): List<Recipe> = send { get("boxes/$boxId/recipes") }
-    suspend fun recipe(recipeId: String): Recipe = send { get("recipes/$recipeId") }
-    suspend fun createRecipe(boxId: String, content: RecipeContent): Recipe =
-        send { post("boxes/$boxId/recipes") { setBody(content) } }
+    suspend fun createRecipe(boxId: String, content: RecipeContent, id: String? = null): Recipe =
+        send { post("boxes/$boxId/recipes") { id?.let { parameter("id", it) }; setBody(content) } }
     suspend fun updateRecipe(recipeId: String, content: RecipeContent): Recipe =
         send { put("recipes/$recipeId") { setBody(content) } }
     suspend fun deleteRecipe(recipeId: String): Unit = send { delete("recipes/$recipeId") }
     /** [input] is a link to a recipe page or the recipe's text. */
     suspend fun importRecipe(boxId: String, input: String, fresh: Boolean = false): ImportResult =
         send { post("boxes/$boxId/import") { setBody(ImportRequest(input, fresh)) } }
-    suspend fun shopping(boxId: String): List<ShoppingItem> = send { get("boxes/$boxId/shopping") }
-    suspend fun addToShopping(boxId: String, texts: List<String>, recipeId: String? = null): List<ShoppingItem> =
-        send { post("boxes/$boxId/shopping") { setBody(AddShoppingItems(texts, recipeId)) } }
+    suspend fun addToShopping(boxId: String, texts: List<String>, recipeId: String? = null, ids: List<String>? = null): List<ShoppingItem> =
+        send { post("boxes/$boxId/shopping") { setBody(AddShoppingItems(texts, recipeId, ids)) } }
     suspend fun updateShoppingItem(itemId: String, text: String? = null, checked: Boolean? = null): List<ShoppingItem> =
         send { patch("shopping/$itemId") { setBody(UpdateShoppingItem(text, checked)) } }
     suspend fun deleteShoppingItem(itemId: String): List<ShoppingItem> = send { delete("shopping/$itemId") }
@@ -126,35 +118,38 @@ class RecipeBoxApi(
     suspend fun clearShopping(boxId: String, onlyChecked: Boolean): List<ShoppingItem> =
         send { delete("boxes/$boxId/shopping") { if (onlyChecked) parameter("checked", "true") } }
 
+    /** Everything the user can see, for the offline copy. */
+    suspend fun sync(): SyncData = send { get("sync") }
+
     /**
-     * Emits whenever anyone changes the box's shopping list (and once on connecting),
-     * so the caller can fetch it again. Reconnects by itself if the connection drops.
+     * Emits whenever anything in the user's boxes changes, and each time it (re)connects,
+     * so the caller can sync. Reconnects by itself if the connection drops.
      */
-    fun shoppingChanges(boxId: String): Flow<Unit> = channelFlow {
+    fun changes(): Flow<Unit> = channelFlow {
         while (true) {
             try {
-                client.sse("boxes/$boxId/shopping/events") {
+                client.sse("events") {
                     incoming.collect { event -> if (event.event == "ready" || event.event == "changed") send(Unit) }
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (_: Throwable) { // on the web a failed fetch is a JsError, which isn't an Exception
                 // Dropped (server restart, network change, Cloud Run's request timeout): try again shortly.
             }
             delay(3_000)
         }
     }
 
-    suspend fun copyRecipe(recipeId: String, toBoxId: String): Recipe =
-        send { post("recipes/$recipeId/copy") { setBody(CopyRecipeRequest(toBoxId)) } }
+    suspend fun copyRecipe(recipeId: String, toBoxId: String, id: String? = null): Recipe =
+        send { post("recipes/$recipeId/copy") { setBody(CopyRecipeRequest(toBoxId, id)) } }
 
     private suspend inline fun <reified T> send(request: HttpClient.() -> HttpResponse): T {
         val response = try {
             client.request()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            throw ApiException("Couldn't reach the server.")
+        } catch (e: Throwable) { // on the web a failed fetch is a JsError, which isn't an Exception
+            throw ApiException("You're offline. Try again when you're connected.", offline = true)
         }
         if (response.status.isSuccess()) return response.body()
         if (response.status == HttpStatusCode.Unauthorized) {

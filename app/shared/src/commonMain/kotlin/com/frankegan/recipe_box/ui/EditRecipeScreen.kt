@@ -1,5 +1,6 @@
 package com.frankegan.recipe_box.ui
 
+import com.frankegan.recipe_box.data.Store
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,6 +50,7 @@ private val formSaver = Saver<RecipeForm, String>({ Json.encodeToString(it) }, {
 @Composable
 fun EditRecipeScreen(
     api: RecipeBoxApi,
+    store: Store,
     boxId: String,
     recipe: Recipe?,
     draft: RecipeContent?,
@@ -83,9 +84,9 @@ fun EditRecipeScreen(
             return
         }
         saving = true
-        scope.attempt(snackbar) {
+        scope.launch {
             try {
-                onSaved(if (recipe == null) api.createRecipe(boxId, content) else api.updateRecipe(recipe.id, content))
+                onSaved(if (recipe == null) store.createRecipe(boxId, content) else store.updateRecipe(recipe, content))
             } finally {
                 saving = false
             }

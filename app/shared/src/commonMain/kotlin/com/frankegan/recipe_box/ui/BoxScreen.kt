@@ -1,5 +1,8 @@
 package com.frankegan.recipe_box.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.collectAsState
+import com.frankegan.recipe_box.data.Store
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,18 +53,21 @@ import recipe_box.app.shared.generated.resources.shopping_cart
 @Composable
 fun BoxScreen(
     api: RecipeBoxApi,
-    box: RecipeBox,
+    store: Store,
+    opened: RecipeBox,
     myId: String,
     onOpenRecipe: (Recipe) -> Unit,
     onNewRecipe: () -> Unit,
     onImported: (ImportResult) -> Unit,
-    onRenamed: (RecipeBox) -> Unit,
     onShopping: () -> Unit,
     onSearch: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val recipes = rememberLoadable(box.id) { api.recipes(box.id) }
+    // The box as it is now (renamed, say), or as it was opened until it's on the device.
+    val box = store.box(opened.id).collectAsState(initial = opened).value ?: opened
+    val recipes by store.recipes(box.id).collectAsState(initial = null)
     val snackbar = remember { SnackbarHostState() }
+    ShowSyncErrors(store, snackbar)
     val scope = rememberCoroutineScope()
     val isOwner = box.ownerId == myId
     var adding by rememberSaveable { mutableStateOf(false) }
@@ -99,10 +105,10 @@ fun BoxScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        LoadedContent(recipes, Modifier.padding(padding)) { list ->
+        Loaded(recipes, Modifier.padding(padding)) { list ->
             if (list.isEmpty()) {
                 EmptyBox(Modifier.padding(padding), onAdd = { adding = true })
-                return@LoadedContent
+                return@Loaded
             }
             LazyColumn(Modifier.readableWidth(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 96.dp)) {
                 item { Box(Modifier.fillMaxWidth().height(6.dp).background(accentFor(box.id))) }
@@ -124,7 +130,7 @@ fun BoxScreen(
     }
     if (inviting) InviteDialog(api, box, onDismiss = { inviting = false })
     if (showingMembers) {
-        MembersDialog(api, box, myId, onLeft = { showingMembers = false; onBack() }, onDismiss = { showingMembers = false })
+        MembersDialog(api, box, myId, onLeft = { showingMembers = false; store.requestSync(); onBack() }, onDismiss = { showingMembers = false })
     }
     if (renaming) {
         TextDialog(
@@ -133,7 +139,7 @@ fun BoxScreen(
             confirm = "Save",
             onConfirm = { name ->
                 renaming = false
-                scope.attempt(snackbar) { onRenamed(api.renameBox(box.id, name)) }
+                scope.launch { store.renameBox(box, name) }
             },
             onDismiss = { renaming = false },
         )
@@ -145,8 +151,8 @@ fun BoxScreen(
             confirm = "Delete",
             onConfirm = {
                 deleting = false
-                scope.attempt(snackbar) {
-                    api.deleteBox(box.id)
+                scope.launch {
+                    store.deleteBox(box.id)
                     onBack()
                 }
             },
