@@ -15,6 +15,8 @@ import com.frankegan.recipe_box.importer.HttpPageFetcher
 import com.frankegan.recipe_box.importer.ImportService
 import com.frankegan.recipe_box.importer.PageFetcher
 import com.frankegan.recipe_box.importer.RecipeParser
+import com.frankegan.recipe_box.shopping.AisleSorter
+import com.frankegan.recipe_box.shopping.GeminiAisleSorter
 import com.frankegan.recipe_box.importer.importRoutes
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.recipes.RecipeService
@@ -99,13 +101,15 @@ fun Application.module(config: AppConfig) {
     monitor.subscribe(ApplicationStopped) { dataSource.close() }
     val parser = config.geminiApiKey?.let { GeminiRecipeParser(it, config.geminiModel) }
     if (parser == null) log.warn("GEMINI_API_KEY isn't set, so recipe import is turned off.")
-    module(db, parser = parser, signIn = config.signIn)
+    val sorter = config.geminiApiKey?.let { GeminiAisleSorter(it) }
+    module(db, parser = parser, sorter = sorter, signIn = config.signIn)
 }
 
 fun Application.module(
     db: Database,
     fetcher: PageFetcher = HttpPageFetcher(),
     parser: RecipeParser? = null,
+    sorter: AisleSorter? = null,
     signIn: SignInConfig = SignInConfig(),
 ) {
     DatabaseFactory.createSchema(db)
@@ -173,7 +177,7 @@ fun Application.module(
         recipeRoutes(RecipeService(db, changes))
         sharingRoutes(SharingService(db, changes))
         importRoutes(ImportService(db, fetcher, parser))
-        shoppingRoutes(ShoppingService(db, changes), db)
+        shoppingRoutes(ShoppingService(db, changes, sorter), db)
         syncRoutes(db, changes)
     }
 }

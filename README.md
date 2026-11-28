@@ -56,6 +56,8 @@ so an idle phone doesn't keep the server awake.
 ### Recipe import
 
 Set `GEMINI_API_KEY` in `.env` (and optionally `GEMINI_MODEL`, default `gemini-3.5-flash-lite`).
+The same key sorts shopping-list items into store aisles with Gemini's Decisions API (`gemini-decision-1`), one
+request per change; each item's aisle is remembered by what it is ("flour"), so only new things are asked about.
 A link is cleaned (tracking parameters, `www.`, fragments removed), fetched (public addresses only),
 and its schema.org Recipe JSON-LD — or, failing that, its main text — is sent to Gemini, which returns
 JSON shaped like `RecipeContent`. Results are cached in `import_cache` under every URL the page was

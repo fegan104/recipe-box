@@ -1,5 +1,6 @@
 package com.frankegan.recipe_box.db
 
+import com.frankegan.recipe_box.model.Aisle
 import com.frankegan.recipe_box.model.Ingredient
 import com.frankegan.recipe_box.model.PasskeySignUpRequest
 import com.frankegan.recipe_box.model.RecipeContent
@@ -132,4 +133,12 @@ object ShoppingItems : UUIDTable("shopping_items") {
     val createdAt = timestamp("created_at")
 }
 
-val allTables = arrayOf(Users, PasskeyCredentials, PasskeyCeremonies, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems)
+/** Which aisle a shopping-list item is in, remembered by its [aisleKey][com.frankegan.recipe_box.model.aisleKey] ("flour"), so each is only asked about once. */
+object ItemAisles : Table("item_aisles") {
+    val key = varchar("key", 100)
+    val aisle = enumerationByName<Aisle>("aisle", 20)
+    val createdAt = timestamp("created_at")
+    override val primaryKey = PrimaryKey(key)
+}
+
+val allTables = arrayOf(Users, PasskeyCredentials, PasskeyCeremonies, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems, ItemAisles)

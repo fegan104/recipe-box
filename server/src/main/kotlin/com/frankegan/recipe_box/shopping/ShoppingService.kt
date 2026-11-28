@@ -2,10 +2,15 @@ package com.frankegan.recipe_box.shopping
 
 import com.frankegan.recipe_box.ApiException
 import com.frankegan.recipe_box.db.Changes
+import com.frankegan.recipe_box.db.ItemAisles
 import com.frankegan.recipe_box.db.ShoppingItems
 import com.frankegan.recipe_box.db.query
 import com.frankegan.recipe_box.db.requireMember
+import com.frankegan.recipe_box.model.Aisle
 import com.frankegan.recipe_box.model.ShoppingItem
+import com.frankegan.recipe_box.model.aisleKey
+import kotlinx.coroutines.CancellationException
+import org.slf4j.LoggerFactory
 import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -26,12 +31,18 @@ import java.util.UUID
 /**
  * A shopping list per box. Anyone in the box can read and change it, and every
  * change is announced on [changes] so open lists can refresh straight away.
+ *
+ * Items are sorted into store aisles by [sorter] as they're added or renamed. Each item's aisle is
+ * remembered by what it is ("flour"), so the sorter is only asked about things it hasn't seen.
  */
 class ShoppingService(
     private val db: Database,
     val changes: Changes = Changes(),
+    private val sorter: AisleSorter? = null,
     private val clock: Clock = Clock.systemUTC(),
 ) {
+    private val log = LoggerFactory.getLogger(ShoppingService::class.java)
+
     suspend fun items(userId: UUID, boxId: UUID): List<ShoppingItem> = db.query {
         requireMember(userId, boxId)
         list(boxId)
@@ -41,7 +52,13 @@ class ShoppingService(
      * Adds [texts] to the end of the list. [ids], made by the app, match [texts] one to one;
      * an id that already exists is skipped, so sending the same items twice adds them once.
      */
-    suspend fun add(userId: UUID, boxId: UUID, texts: List<String>, recipeId: UUID?, ids: List<UUID>? = null): List<ShoppingItem> = change(boxId) {
+    suspend fun add(userId: UUID, boxId: UUID, texts: List<String>, recipeId: UUID?, ids: List<UUID>? = null): List<ShoppingItem> {
+        db.query { requireMember(userId, boxId) }
+        sortAisles(boxId, texts)
+        return addSorted(userId, boxId, texts, recipeId, ids)
+    }
+
+    private suspend fun addSorted(userId: UUID, boxId: UUID, texts: List<String>, recipeId: UUID?, ids: List<UUID>?) = change(boxId) {
         requireMember(userId, boxId)
         if (ids != null && ids.size != texts.size) throw ApiException(HttpStatusCode.BadRequest, "Give one id per item.")
         val existing = ids?.let { ShoppingItems.select(ShoppingItems.id).where { ShoppingItems.id inList it }.map { row -> row[ShoppingItems.id].value }.toSet() }.orEmpty()
@@ -66,6 +83,7 @@ class ShoppingService(
 
     suspend fun update(userId: UUID, itemId: UUID, text: String?, checked: Boolean?): List<ShoppingItem> {
         val boxId = db.query { requireItem(userId, itemId) }
+        if (text != null) sortAisles(boxId, listOf(text))
         return change(boxId) {
             val clean = text?.trim()
             if (clean != null && clean.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, "An item can't be empty.")
@@ -105,7 +123,39 @@ class ShoppingService(
         ShoppingItems.selectAll()
             .where { ShoppingItems.boxId eq boxId }
             .orderBy(ShoppingItems.position to SortOrder.ASC, ShoppingItems.createdAt to SortOrder.ASC)
-            .map { it.toShoppingItem() }
+            .toList()
+            .withAisles()
+
+    /**
+     * Asks the sorter about [texts], and anything else on the box's list, whose aisle isn't known yet,
+     * and remembers the answers. Never fails: if the sorter can't help, those items just stay in "Other"
+     * and are asked about again next time.
+     */
+    private suspend fun sortAisles(boxId: UUID, texts: List<String>) {
+        val sorter = sorter ?: return
+        val unknown = db.query {
+            val onList = ShoppingItems.select(ShoppingItems.text).where { ShoppingItems.boxId eq boxId }.map { it[ShoppingItems.text] }
+            val keys = (texts + onList).map(::aisleKey).filter { it.isNotEmpty() }.distinct()
+            keys - ItemAisles.select(ItemAisles.key).where { ItemAisles.key inList keys }.map { it[ItemAisles.key] }.toSet()
+        }
+        if (unknown.isEmpty()) return
+        val sorted = try {
+            sorter.sort(unknown)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("Couldn't sort ${unknown.size} shopping items into aisles: ${e.message}")
+            return
+        }
+        val now = clock.instant()
+        db.query {
+            ItemAisles.batchInsert(sorted.entries, ignore = true) { (key, aisle) ->
+                this[ItemAisles.key] = key
+                this[ItemAisles.aisle] = aisle
+                this[ItemAisles.createdAt] = now
+            }
+        }
+    }
 
     /** The item's box, or 404 if the item doesn't exist or isn't in one of the user's boxes. */
     private fun JdbcTransaction.requireItem(userId: UUID, itemId: UUID): UUID {
@@ -116,9 +166,18 @@ class ShoppingService(
     }
 }
 
-internal fun ResultRow.toShoppingItem() = ShoppingItem(
-    id = this[ShoppingItems.id].value.toString(),
-    text = this[ShoppingItems.text],
-    checked = this[ShoppingItems.checked],
-    recipeId = this[ShoppingItems.recipeId]?.toString(),
-)
+/** These shopping-list rows as items, each with its aisle if it's known. */
+internal fun List<ResultRow>.withAisles(): List<ShoppingItem> {
+    val keys = map { aisleKey(it[ShoppingItems.text]) }
+    val aisles = ItemAisles.selectAll().where { ItemAisles.key inList keys.distinct() }
+        .associate { it[ItemAisles.key] to it[ItemAisles.aisle] }
+    return mapIndexed { i, row ->
+        ShoppingItem(
+            id = row[ShoppingItems.id].value.toString(),
+            text = row[ShoppingItems.text],
+            checked = row[ShoppingItems.checked],
+            recipeId = row[ShoppingItems.recipeId]?.toString(),
+            aisle = aisles[keys[i]] ?: Aisle.OTHER,
+        )
+    }
+}

@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.frankegan.recipe_box.data.Store
+import com.frankegan.recipe_box.model.Aisle
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.ShoppingItem
 import kotlinx.coroutines.launch
@@ -66,7 +67,8 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
     val saved by store.shopping(box.id).collectAsState(initial = null)
     // While an item is being dragged, the order on screen; saved when the drag ends.
     var dragged by remember { mutableStateOf<List<ShoppingItem>?>(null) }
-    val items = dragged ?: saved
+    // Grouped by aisle in store order, keeping the list's own order within each aisle.
+    val items = (dragged ?: saved)?.sortedBy { it.aisle.ordinal }
     var newItem by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<ShoppingItem?>(null) }
     var clearingAll by rememberSaveable { mutableStateOf(false) }
@@ -81,7 +83,8 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
         val current = items ?: return@rememberReorderableLazyListState
         val fromIndex = current.indexOfFirst { it.id == from.key }
         val toIndex = current.indexOfFirst { it.id == to.key }
-        if (fromIndex >= 0 && toIndex >= 0) {
+        // Items move within their own aisle; headings and other aisles stay put.
+        if (fromIndex >= 0 && toIndex >= 0 && current[fromIndex].aisle == current[toIndex].aisle) {
             dragged = current.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
         }
     }
@@ -148,42 +151,49 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
                         }
                     }
                 }
-                items(list, key = { it.id }) { item ->
-                    ReorderableItem(reorder, key = item.id) { dragging ->
-                        Column(Modifier.background(MaterialTheme.colorScheme.background)) {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .combinedClickable(
-                                        role = Role.Checkbox,
-                                        onClick = { scope.launch { store.checkShoppingItem(item.id, !item.checked) } },
-                                        onLongClick = { editing = item },
-                                        onLongClickLabel = "Edit",
+                // Headings only once there's more than one aisle, so a list that isn't sorted yet looks as it always did.
+                val aisles = list.groupBy { it.aisle }
+                for ((aisle, aisleItems) in aisles) {
+                    if (aisles.size > 1) {
+                        item(key = "aisle-${aisle.name}") { AisleHeading(aisle) }
+                    }
+                    items(aisleItems, key = { it.id }) { item ->
+                        ReorderableItem(reorder, key = item.id) { dragging ->
+                            Column(Modifier.background(MaterialTheme.colorScheme.background)) {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .combinedClickable(
+                                            role = Role.Checkbox,
+                                            onClick = { scope.launch { store.checkShoppingItem(item.id, !item.checked) } },
+                                            onLongClick = { editing = item },
+                                            onLongClickLabel = "Edit",
+                                        )
+                                        .semantics { stateDescription = if (item.checked) "Checked" else "Not checked" }
+                                        .padding(start = 16.dp)
+                                        .alpha(if (item.checked && !dragging) 0.45f else 1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    CheckSquare(item.checked)
+                                    Text(
+                                        item.text,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        textDecoration = if (item.checked) TextDecoration.LineThrough else null,
+                                        modifier = Modifier.weight(1f).padding(vertical = 14.dp),
                                     )
-                                    .semantics { stateDescription = if (item.checked) "Checked" else "Not checked" }
-                                    .padding(start = 16.dp)
-                                    .alpha(if (item.checked && !dragging) 0.45f else 1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                CheckSquare(item.checked)
-                                Text(
-                                    item.text,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    textDecoration = if (item.checked) TextDecoration.LineThrough else null,
-                                    modifier = Modifier.weight(1f).padding(vertical = 14.dp),
-                                )
-                                IconButton(
-                                    onClick = {},
-                                    modifier = Modifier.draggableHandle(
-                                        onDragStopped = {
-                                            val order = dragged?.map { it.id } ?: return@draggableHandle
-                                            scope.launch { store.reorderShopping(box.id, order) }
-                                        },
-                                    ),
-                                ) { Icon(Res.drawable.drag_handle, "Reorder") }
+                                    IconButton(
+                                        onClick = {},
+                                        modifier = Modifier.draggableHandle(
+                                            onDragStopped = {
+                                                val order = dragged?.map { it.id } ?: return@draggableHandle
+                                                scope.launch { store.reorderShopping(box.id, order) }
+                                            },
+                                        ),
+                                    ) { Icon(Res.drawable.drag_handle, "Reorder") }
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                 }
@@ -217,6 +227,17 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
             onDismiss = { clearingAll = false },
         )
     }
+}
+
+/** The name of an aisle above its items, in the typewriter face like the rest of the kitchen labels. */
+@Composable
+private fun AisleHeading(aisle: Aisle) {
+    Text(
+        aisle.label.uppercase(),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 20.dp, bottom = 6.dp),
+    )
 }
 
 /** A square checkbox in ink, ticked when [checked]. */

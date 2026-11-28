@@ -12,7 +12,7 @@ import com.frankegan.recipe_box.model.SyncData
 import com.frankegan.recipe_box.recipes.toBox
 import com.frankegan.recipe_box.recipes.toRecipe
 import com.frankegan.recipe_box.recipes.userId
-import com.frankegan.recipe_box.shopping.toShoppingItem
+import com.frankegan.recipe_box.shopping.withAisles
 import io.ktor.http.HttpHeaders
 import io.ktor.server.auth.authenticate
 import io.ktor.server.response.header
@@ -58,6 +58,8 @@ private suspend fun Database.everything(userId: UUID): SyncData = query {
     val items = ShoppingItems.selectAll()
         .where { ShoppingItems.boxId inList boxIds }
         .orderBy(ShoppingItems.position to SortOrder.ASC, ShoppingItems.createdAt to SortOrder.ASC)
-        .groupBy({ it[ShoppingItems.boxId].value.toString() }, { it.toShoppingItem() })
+        .toList()
+        .let { rows -> rows.map { it[ShoppingItems.boxId].value.toString() }.zip(rows.withAisles()) }
+        .groupBy({ it.first }, { it.second })
     SyncData(boxes, recipes, boxes.map { BoxShopping(it.id, items[it.id].orEmpty()) })
 }
