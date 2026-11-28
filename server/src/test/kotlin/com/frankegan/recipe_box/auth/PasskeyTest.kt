@@ -160,6 +160,7 @@ class PasskeyTest {
         assertTrue("com.frankegan.recipe_box" in body)
         assertTrue(signIn.androidCertSha256.single() in body)
         assertTrue("get_login_creds" in body)
+        assertTrue("handle_all_urls" in body) // Bitwarden checks this one
     }
 
     /** Registration options the server never issued, so the stranger's passkey is registered nowhere. */

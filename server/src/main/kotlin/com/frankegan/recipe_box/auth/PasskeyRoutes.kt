@@ -45,11 +45,15 @@ fun Route.passkeyRoutes(passkeys: PasskeyService) {
 /**
  * Digital Asset Links: tells Android that the app signed with these certificates may use
  * this site's passkeys. Android fetches it from the site when the app is installed.
+ * Google Password Manager checks get_login_creds; Bitwarden checks handle_all_urls.
  */
 fun Route.assetLinks(config: SignInConfig) {
     val body = buildJsonArray {
         addJsonObject {
-            putJsonArray("relation") { add("delegate_permission/common.get_login_creds") }
+            putJsonArray("relation") {
+                add("delegate_permission/common.get_login_creds")
+                add("delegate_permission/common.handle_all_urls")
+            }
             putJsonObject("target") {
                 put("namespace", "android_app")
                 put("package_name", "com.frankegan.recipe_box")
