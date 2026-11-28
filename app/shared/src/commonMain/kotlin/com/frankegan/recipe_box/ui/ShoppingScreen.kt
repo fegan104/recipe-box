@@ -78,14 +78,15 @@ fun ShoppingScreen(api: RecipeBoxApi, box: RecipeBox, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     // Requests run one at a time, in order, so a slow reply can never overwrite a newer one.
     val inOrder = remember { Mutex() }
-    // Changes still on their way to the server. While any are waiting, a reply only shows
-    // the list from before them, so it's skipped: otherwise quick taps flicker back and forth.
+    // Changes still on their way to the server. A reply that arrives while any are waiting
+    // shows the list from before them, so it's skipped: otherwise quick taps flicker back and forth.
     var waiting by remember { mutableIntStateOf(0) }
 
     suspend fun refresh() = inOrder.withLock {
         if (waiting > 0) return@withLock
         try {
-            items = api.shopping(box.id)
+            val latest = api.shopping(box.id)
+            if (waiting == 0) items = latest // you may have tapped something while this was loading
             loadError = null
         } catch (e: ApiException) {
             if (items == null) loadError = e.message
@@ -103,7 +104,8 @@ fun ShoppingScreen(api: RecipeBoxApi, box: RecipeBox, onBack: () -> Unit) {
                     if (waiting == 1) items = latest
                 } catch (e: ApiException) {
                     scope.launch { snackbar.showSnackbar(e.message) }
-                    items = runCatching { api.shopping(box.id) }.getOrNull() ?: items
+                    val latest = runCatching { api.shopping(box.id) }.getOrNull()
+                    if (latest != null && waiting == 1) items = latest
                 } finally {
                     waiting--
                 }
