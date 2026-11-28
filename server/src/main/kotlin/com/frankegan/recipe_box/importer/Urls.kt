@@ -32,11 +32,11 @@ object Urls {
         return "$scheme://$host$port$path" + (query?.let { "?$it" } ?: "")
     }
 
-    /** True when [input] is a single web address rather than recipe text. */
-    fun isLink(input: String): Boolean = input.trim().let { text ->
+    /** The cleaned address when [input] is a single web address rather than recipe text, else null. */
+    fun link(input: String): String? = input.trim().takeIf { text ->
         (text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)) &&
-            text.none { it.isWhitespace() } && clean(text) != null
-    }
+            text.none { it.isWhitespace() }
+    }?.let(::clean)
 
     private fun isTracking(key: String) = key.startsWith("utm_") || key in trackingParams
     private fun defaultPort(scheme: String) = if (scheme == "https") 443 else 80

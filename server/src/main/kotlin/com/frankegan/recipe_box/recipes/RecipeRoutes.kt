@@ -60,7 +60,7 @@ fun Route.recipeRoutes(recipes: RecipeService) = authenticate(AUTH_SESSION) {
 
 internal val ApplicationCall.userId: UUID get() = currentUser().id
 
-internal fun ApplicationCall.uuid(name: String): UUID = parameters[name]!!.toUuid()
+internal fun ApplicationCall.uuid(name: String): UUID = parameters[name].orEmpty().toUuid()
 
 internal fun String.toUuid(): UUID =
     runCatching { UUID.fromString(this) }.getOrNull() ?: throw ApiException(HttpStatusCode.NotFound, "Not found.")
