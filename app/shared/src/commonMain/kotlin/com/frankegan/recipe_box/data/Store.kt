@@ -7,12 +7,14 @@ import com.frankegan.recipe_box.data.local.LocalDatabase
 import com.frankegan.recipe_box.data.local.PendingRow
 import com.frankegan.recipe_box.data.local.RecipeRow
 import com.frankegan.recipe_box.data.local.ShoppingRow
+import com.frankegan.recipe_box.model.Aisle
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
 import com.frankegan.recipe_box.model.RecipeSearchResult
 import com.frankegan.recipe_box.model.ShoppingItem
 import com.frankegan.recipe_box.model.SyncData
+import com.frankegan.recipe_box.model.aisleKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -122,7 +124,8 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
         val ids = lines.map { newId() }
         change(Pending.AddShopping(boxId, lines, ids, recipeId)) {
             val next = (dao.shoppingNow(boxId).maxOfOrNull { it.position } ?: -1) + 1
-            dao.upsertShopping(lines.mapIndexed { i, text -> ShoppingRow(ids[i], boxId, next + i, text, false, recipeId) })
+            val aisles = knownAisles()
+            dao.upsertShopping(lines.mapIndexed { i, text -> ShoppingRow(ids[i], boxId, next + i, text, false, recipeId, aisles.guess(text)) })
         }
     }
 
@@ -132,7 +135,8 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     private suspend fun editShoppingItem(itemId: String, text: String? = null, checked: Boolean? = null) =
         change(Pending.UpdateShopping(itemId, text, checked)) {
             val row = dao.shoppingItem(itemId) ?: return@change
-            dao.updateShopping(listOf(row.copy(text = text ?: row.text, checked = checked ?: row.checked)))
+            val aisle = if (text != null && text != row.text) knownAisles().guess(text) else row.aisle
+            dao.updateShopping(listOf(row.copy(text = text ?: row.text, checked = checked ?: row.checked, aisle = aisle)))
         }
 
     suspend fun deleteShoppingItem(itemId: String) = change(Pending.DeleteShopping(itemId)) { dao.deleteShoppingItem(itemId) }
@@ -210,7 +214,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
         dao.upsertBoxes(data.boxes.map { it.toRow() })
         dao.upsertRecipes(data.recipes.map { it.toRow() })
         dao.upsertShopping(data.shopping.flatMap { list ->
-            list.items.mapIndexed { i, item -> ShoppingRow(item.id, list.boxId, i, item.text, item.checked, item.recipeId) }
+            list.items.mapIndexed { i, item -> ShoppingRow(item.id, list.boxId, i, item.text, item.checked, item.recipeId, item.aisle.name) }
         })
     }
 
@@ -250,7 +254,15 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     private fun BoxRow.toBox() = RecipeBox(id, name, ownerId)
     private fun Recipe.toRow() = RecipeRow(id, boxId, content.title, format.encodeToString(this))
     private fun RecipeRow.toRecipe() = format.decodeFromString<Recipe>(json)
-    private fun ShoppingRow.toItem() = ShoppingItem(id, text, checked, recipeId)
+    private fun ShoppingRow.toItem() =
+        ShoppingItem(id, text, checked, recipeId, Aisle.entries.firstOrNull { it.name == aisle } ?: Aisle.OTHER)
+
+    /**
+     * The aisles of items already sorted, by what they are, so something added offline lands in the
+     * same aisle as last time; anything new waits in "Other" until the server sorts it.
+     */
+    private suspend fun knownAisles(): Map<String, String> = dao.sortedShopping().associate { aisleKey(it.text) to it.aisle }
+    private fun Map<String, String>.guess(text: String) = this[aisleKey(text)] ?: Aisle.OTHER.name
 }
 
 private fun newId() = Uuid.random().toString()

@@ -90,6 +90,8 @@ data class ShoppingItem(
     val checked: Boolean = false,
     /** The recipe it was added from, if any. */
     val recipeId: String? = null,
+    /** Where it is in the store; [Aisle.OTHER] until it's been sorted. */
+    val aisle: Aisle = Aisle.OTHER,
 )
 
 /** Adds lines to the end of a shopping list, e.g. a recipe's scaled ingredients. [ids], if given, match [texts] one to one. */

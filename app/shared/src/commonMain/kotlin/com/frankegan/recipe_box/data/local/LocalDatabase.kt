@@ -1,5 +1,7 @@
 package com.frankegan.recipe_box.data.local
 
+import androidx.room3.AutoMigration
+import androidx.room3.ColumnInfo
 import androidx.room3.ConstructedBy
 import androidx.room3.Dao
 import androidx.room3.Database
@@ -19,7 +21,9 @@ import kotlinx.coroutines.flow.Flow
  */
 @Database(
     entities = [BoxRow::class, RecipeRow::class, ShoppingRow::class, PendingRow::class],
-    version = 1,
+    version = 2,
+    // Migrations keep changes that are still waiting to be sent; a destructive reset would lose them.
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 @ConstructedBy(LocalDatabaseConstructor::class)
 abstract class LocalDatabase : RoomDatabase() {
@@ -49,6 +53,8 @@ data class ShoppingRow(
     val text: String,
     val checked: Boolean,
     val recipeId: String?,
+    /** An [com.frankegan.recipe_box.model.Aisle] name. */
+    @ColumnInfo(defaultValue = "OTHER") val aisle: String,
 )
 
 /** A change waiting to be sent to the server, oldest first. [json] is a [com.frankegan.recipe_box.data.Pending]. */
@@ -80,6 +86,10 @@ interface LocalDao {
 
     @Query("SELECT * FROM shopping WHERE id = :id")
     suspend fun shoppingItem(id: String): ShoppingRow?
+
+    /** Every item whose aisle is known, to guess the aisle of something added offline. */
+    @Query("SELECT * FROM shopping WHERE aisle != 'OTHER'")
+    suspend fun sortedShopping(): List<ShoppingRow>
 
     @Upsert suspend fun upsertBoxes(rows: List<BoxRow>)
     @Upsert suspend fun upsertRecipes(rows: List<RecipeRow>)
