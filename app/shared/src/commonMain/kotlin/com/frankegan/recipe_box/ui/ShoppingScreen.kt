@@ -30,6 +30,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,8 +78,12 @@ fun ShoppingScreen(api: RecipeBoxApi, box: RecipeBox, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     // Requests run one at a time, in order, so a slow reply can never overwrite a newer one.
     val inOrder = remember { Mutex() }
+    // Changes still on their way to the server. While any are waiting, a reply only shows
+    // the list from before them, so it's skipped: otherwise quick taps flicker back and forth.
+    var waiting by remember { mutableIntStateOf(0) }
 
     suspend fun refresh() = inOrder.withLock {
+        if (waiting > 0) return@withLock
         try {
             items = api.shopping(box.id)
             loadError = null
@@ -90,13 +95,17 @@ fun ShoppingScreen(api: RecipeBoxApi, box: RecipeBox, onBack: () -> Unit) {
     /** Shows [optimistic] right away, then whatever the server says the list now is. */
     fun change(optimistic: List<ShoppingItem>? = null, request: suspend () -> List<ShoppingItem>) {
         optimistic?.let { items = it }
+        waiting++
         scope.launch {
             inOrder.withLock {
                 try {
-                    items = request()
+                    val latest = request()
+                    if (waiting == 1) items = latest
                 } catch (e: ApiException) {
-                    snackbar.showSnackbar(e.message)
+                    scope.launch { snackbar.showSnackbar(e.message) }
                     items = runCatching { api.shopping(box.id) }.getOrNull() ?: items
+                } finally {
+                    waiting--
                 }
             }
         }
@@ -196,7 +205,7 @@ fun ShoppingScreen(api: RecipeBoxApi, box: RecipeBox, onBack: () -> Unit) {
                                         role = Role.Checkbox,
                                         onClick = {
                                             val toggled = item.copy(checked = !item.checked)
-                                            change(list.map { if (it.id == item.id) toggled else it }) {
+                                            change(items?.map { if (it.id == item.id) toggled else it }) {
                                                 api.updateShoppingItem(item.id, checked = toggled.checked)
                                             }
                                         },
