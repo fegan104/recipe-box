@@ -2,9 +2,7 @@ package com.frankegan.recipe_box.importer
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class UrlsTest {
     @Test
@@ -27,8 +25,8 @@ class UrlsTest {
 
     @Test
     fun tellsLinksFromText() {
-        assertTrue(Urls.isLink("  https://example.com/pancakes "))
-        assertFalse(Urls.isLink("Pancakes\n1 cup flour\nhttps://example.com"))
-        assertFalse(Urls.isLink("1 cup flour"))
+        assertEquals("https://example.com/pancakes", Urls.link("  https://example.com/pancakes "))
+        assertNull(Urls.link("Pancakes\n1 cup flour\nhttps://example.com"))
+        assertNull(Urls.link("1 cup flour"))
     }
 }

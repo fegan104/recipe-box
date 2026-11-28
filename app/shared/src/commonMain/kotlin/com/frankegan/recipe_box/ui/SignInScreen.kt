@@ -35,17 +35,11 @@ import com.frankegan.recipe_box.model.PasskeySignUpRequest
 import com.frankegan.recipe_box.model.SessionResponse
 import kotlinx.coroutines.launch
 
-/** The sign-in screen's steps. */
-private enum class Step { Start, Code, NewAccount }
-
-/**
- * Sign in with a passkey, or type a code: an invite leads on to making an account (and
- * its passkey); the review code signs straight in.
- */
+/** Sign in with a passkey, or join with an invite code by making an account and its passkey. */
 @Composable
 fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
-    var step by rememberSaveable { mutableStateOf(Step.Start) }
-    var code by rememberSaveable { mutableStateOf("") }
+    var joining by rememberSaveable { mutableStateOf(false) }
+    var invite by rememberSaveable { mutableStateOf("") }
     var displayName by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -53,16 +47,11 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
     val scope = rememberCoroutineScope()
     val passkeys = rememberPasskeys()
 
-    fun go(to: Step) {
-        step = to
-        error = null
-    }
-
-    fun attempt(action: suspend () -> Unit) = scope.launch {
+    fun attempt(action: suspend () -> SessionResponse) = scope.launch {
         busy = true
         error = null
         try {
-            action()
+            onSignedIn(action())
         } catch (_: PasskeyCancelled) {
             // They closed the prompt; leave things as they were.
         } catch (e: ApiException) {
@@ -71,14 +60,8 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
         busy = false
     }
 
-    val canCreate = !busy && displayName.isNotBlank() && username.isNotBlank()
-    fun createAccount() = attempt {
-        onSignedIn(api.signUpWithPasskey(passkeys, PasskeySignUpRequest(code.trim(), username, displayName)))
-    }
-    fun checkCode() = attempt {
-        val session = api.checkCode(code.trim()).session
-        if (session != null) onSignedIn(session) else go(Step.NewAccount)
-    }
+    val canJoin = !busy && invite.isNotBlank() && displayName.isNotBlank() && username.isNotBlank()
+    fun join() = attempt { api.signUpWithPasskey(passkeys, PasskeySignUpRequest(invite.trim(), username, displayName)) }
 
     Surface(Modifier.fillMaxSize()) {
         Column(
@@ -89,47 +72,40 @@ fun SignInScreen(api: RecipeBoxApi, onSignedIn: (SessionResponse) -> Unit) {
             Checkerboard(Modifier.padding(top = 24.dp))
             Text("Recipe Box", style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(vertical = 24.dp))
             val field = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-            @Composable
-            fun MainButton(text: String, enabled: Boolean, onClick: () -> Unit) =
-                Button(onClick = onClick, enabled = enabled, modifier = field, shape = MaterialTheme.shapes.small) { Text(text) }
 
-            when (step) {
-                Step.Start -> {
-                    MainButton("Sign in with a passkey", enabled = !busy) { attempt { onSignedIn(api.signInWithPasskey(passkeys)) } }
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { go(Step.Code) }) { Text("I have a code") }
-                }
-                Step.Code -> {
-                    KitchenTextField(
-                        code, { code = it }, field,
-                        label = { Text("Code") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { if (!busy && code.isNotBlank()) checkCode() }),
-                    )
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    MainButton("Continue", enabled = !busy && code.isNotBlank()) { checkCode() }
-                    TextButton(onClick = { go(Step.Start) }) { Text("Back") }
-                }
-                Step.NewAccount -> {
-                    KitchenTextField(displayName, { displayName = it }, field, label = { Text("Your name") }, singleLine = true)
-                    KitchenTextField(
-                        username, { username = it }, field,
-                        label = { Text("Username") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { if (canCreate) createAccount() }),
-                    )
-                    Text(
-                        "Instead of a password, you'll make a passkey. Your phone or browser keeps it, " +
-                            "and you sign in with your fingerprint, face or screen lock.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = field,
-                    )
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    MainButton("Make a passkey", enabled = canCreate) { createAccount() }
-                    TextButton(onClick = { go(Step.Code) }) { Text("Back") }
-                }
+            if (joining) {
+                KitchenTextField(
+                    invite, { invite = it }, field,
+                    label = { Text("Invite code") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                )
+                KitchenTextField(displayName, { displayName = it }, field, label = { Text("Your name") }, singleLine = true)
+                KitchenTextField(
+                    username, { username = it }, field,
+                    label = { Text("Username") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { if (canJoin) join() }),
+                )
+                Text(
+                    "Instead of a password, you'll make a passkey. Your phone or browser keeps it, " +
+                        "and you sign in with your fingerprint, face or screen lock.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = field,
+                )
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(
+                onClick = { if (joining) join() else attempt { api.signInWithPasskey(passkeys) } },
+                enabled = if (joining) canJoin else !busy,
+                modifier = field,
+                shape = MaterialTheme.shapes.small,
+            ) {
+                Text(if (joining) "Make a passkey" else "Sign in with a passkey")
+            }
+            TextButton(onClick = { joining = !joining; error = null }) {
+                Text(if (joining) "I already have an account" else "I have an invite code")
             }
         }
     }

@@ -2,9 +2,6 @@ package com.frankegan.recipe_box.auth
 
 import com.frankegan.recipe_box.TestDatabase
 import com.frankegan.recipe_box.config.SignInConfig
-import com.frankegan.recipe_box.model.ApiError
-import com.frankegan.recipe_box.model.CodeRequest
-import com.frankegan.recipe_box.model.CodeResult
 import com.frankegan.recipe_box.model.PasskeyCeremony
 import com.frankegan.recipe_box.model.PasskeyFinish
 import com.frankegan.recipe_box.model.PasskeySignUpRequest
@@ -23,7 +20,6 @@ import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -35,7 +31,6 @@ import org.jetbrains.exposed.v1.jdbc.Database
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PasskeyTest {
@@ -64,7 +59,6 @@ class PasskeyTest {
     @Test
     fun signUpThenSignInWithAPasskey() = passkeyTest { _, client, invite ->
         val phone = SoftwareAuthenticator()
-        assertNull(client.post("/auth/code") { setBody(CodeRequest(invite)) }.body<CodeResult>().session)
 
         val signedUp = client.signUpWithPasskey(invite, phone)
         assertEquals(HttpStatusCode.Created, signedUp.status)
@@ -131,27 +125,6 @@ class PasskeyTest {
 
         val anonymous = createClient { install(ContentNegotiation) { json() }; defaultRequest { contentType(ContentType.Application.Json) } }
         assertEquals("sam", anonymous.signInWithPasskey(phone).body<SessionResponse>().user.username)
-    }
-
-    @Test
-    fun theReviewCodeSignsIntoTheReviewAccount() = passkeyTest { _, client, _ ->
-        val first = client.post("/auth/code") { setBody(CodeRequest(REVIEW_CODE.lowercase().replace("-", " "))) }.body<CodeResult>().session
-        val second = client.post("/auth/code") { setBody(CodeRequest(REVIEW_CODE)) }.body<CodeResult>().session
-        assertNotNull(first)
-        assertEquals(REVIEW_USERNAME, first.user.username)
-        assertEquals(first.user, second?.user)
-
-        // It's an ordinary account with a box of its own; app stores require full access.
-        val box = client.get("/boxes") { bearerAuth(first.token) }.body<List<RecipeBox>>().single()
-        assertEquals(HttpStatusCode.Created, client.post("/boxes/${box.id}/invites") { bearerAuth(first.token) }.status)
-    }
-
-    @Test
-    fun badCodesAndTheReviewUsernameAreRefused() = passkeyTest { _, client, invite ->
-        assertEquals(HttpStatusCode.Forbidden, client.post("/auth/code") { setBody(CodeRequest("NOPE-NOPE")) }.status)
-        val taken = client.passkeySignUp(invite, REVIEW_USERNAME, "Sneaky")
-        assertEquals(HttpStatusCode.Conflict, taken.status)
-        assertEquals("That username is taken.", taken.body<ApiError>().message)
     }
 
     @Test

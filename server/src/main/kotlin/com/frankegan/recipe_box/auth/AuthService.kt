@@ -7,8 +7,6 @@ import com.frankegan.recipe_box.db.RecipeBoxes
 import com.frankegan.recipe_box.db.Sessions
 import com.frankegan.recipe_box.db.Users
 import com.frankegan.recipe_box.db.query
-import com.frankegan.recipe_box.model.CodeResult
-import com.frankegan.recipe_box.model.SessionResponse
 import com.frankegan.recipe_box.model.User
 import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -17,14 +15,12 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
-import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertAndGetId
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -35,16 +31,6 @@ data class UserPrincipal(val id: UUID, val username: String, val displayName: St
     fun toDto() = User(id.toString(), username, displayName)
 }
 
-/** The account the review code signs into. Nobody can sign up with this name. */
-const val REVIEW_USERNAME = "app-review"
-
-/**
- * Signs app-store reviewers into the review account, since they can't make a passkey.
- * The account is an ordinary one with full access (app stores require that), but it only
- * sees its own box. Change the code here after a review, or if it ever leaks.
- */
-const val REVIEW_CODE = "REVIEW-H7KQ-M3XP"
-
 class AuthService(
     private val db: Database,
     private val clock: Clock = Clock.systemUTC(),
@@ -53,21 +39,6 @@ class AuthService(
 ) {
     private val usernameRegex = Regex("^[a-z0-9._-]{3,32}$")
 
-    /**
-     * A code typed on the sign-in screen. The review code signs into the review account;
-     * a valid invite returns an empty result, so the app asks for a name next.
-     */
-    suspend fun checkCode(code: String): CodeResult = db.query {
-        val now = clock.instant()
-        if (Tokens.same(InviteCodes.normalize(code), InviteCodes.normalize(REVIEW_CODE))) {
-            val user = Users.selectAll().where { Users.username eq REVIEW_USERNAME }.singleOrNull()?.toPrincipal()
-                ?: createUser(REVIEW_USERNAME, "App Review", now)
-            return@query CodeResult(SessionResponse(token = createSession(user.id, now), user = user.toDto()))
-        }
-        validInvite(code, now)
-        CodeResult()
-    }
-
     /** Trims and checks a new account's username and display name, returning both. */
     fun checkNewAccount(username: String, displayName: String): Pair<String, String> {
         val name = username.trim().lowercase()
@@ -75,7 +46,6 @@ class AuthService(
         if (!usernameRegex.matches(name)) {
             throw ApiException(HttpStatusCode.BadRequest, "Username must be 3–32 characters: letters, numbers, '.', '_' or '-'.")
         }
-        if (name == REVIEW_USERNAME) throw ApiException(HttpStatusCode.Conflict, "That username is taken.")
         if (display.isEmpty() || display.length > 64) {
             throw ApiException(HttpStatusCode.BadRequest, "Display name must be 1–64 characters.")
         }
@@ -157,26 +127,6 @@ class AuthService(
             .where { (Sessions.tokenHash eq Tokens.sha256(token)) and (Sessions.expiresAt greater clock.instant()) }
             .singleOrNull()
             ?.toPrincipal()
-    }
-
-    /**
-     * Deletes an account and everything that's only theirs: passkeys, sessions, invites they
-     * made, and boxes nobody else is in. A box they own that others share passes to whoever
-     * joined it first, so nobody loses shared recipes. Recipes and shopping items they added
-     * to shared boxes stay in those boxes, no longer credited to anyone.
-     */
-    suspend fun deleteAccount(userId: UUID) = db.query {
-        RecipeBoxes.selectAll().where { RecipeBoxes.ownerId eq userId }.forEach { box ->
-            val boxId = box[RecipeBoxes.id]
-            val heir = BoxMembers.selectAll()
-                .where { (BoxMembers.boxId eq boxId) and (BoxMembers.userId neq userId) }
-                .orderBy(BoxMembers.joinedAt)
-                .firstOrNull()
-            if (heir == null) RecipeBoxes.deleteWhere { id eq boxId }
-            else RecipeBoxes.update({ RecipeBoxes.id eq boxId }) { it[ownerId] = heir[BoxMembers.userId] }
-        }
-        // The rest (passkeys, sessions, memberships, invites) goes with the user.
-        Users.deleteWhere { id eq userId }
     }
 
     suspend fun logout(token: String) {

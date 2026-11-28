@@ -3,8 +3,6 @@ package com.frankegan.recipe_box.data
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.BoxRequest
 import com.frankegan.recipe_box.model.AddShoppingItems
-import com.frankegan.recipe_box.model.CodeRequest
-import com.frankegan.recipe_box.model.CodeResult
 import com.frankegan.recipe_box.model.CopyRecipeRequest
 import com.frankegan.recipe_box.model.PasskeyCeremony
 import com.frankegan.recipe_box.model.PasskeyFinish
@@ -68,11 +66,6 @@ class RecipeBoxApi(
     }
 
     suspend fun logout(): Unit = send { post("auth/logout") }
-    /** Deletes the signed-in account for good. */
-    suspend fun deleteAccount(): Unit = send { delete("me") }
-
-    /** An invite, or the review code (which signs straight in). */
-    suspend fun checkCode(code: String): CodeResult = send { post("auth/code") { setBody(CodeRequest(code)) } }
 
     /** Creates an account from an invite, with a new passkey. */
     suspend fun signUpWithPasskey(passkeys: Passkeys, request: PasskeySignUpRequest): SessionResponse {

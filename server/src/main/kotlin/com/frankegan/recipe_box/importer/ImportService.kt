@@ -36,12 +36,16 @@ class ImportService(
 
     suspend fun import(userId: UUID, boxId: UUID, input: String, fresh: Boolean): ImportResult {
         db.query { requireMember(userId, boxId) }
-        if (parser == null) throw ApiException(HttpStatusCode.ServiceUnavailable, "Recipe import isn't set up on the server (no GEMINI_API_KEY).")
-        return if (Urls.isLink(input)) importLink(boxId, input, fresh) else ImportResult(parse(input.take(MAX_TEXT)))
+        requireParser() // fail before fetching anything
+        val link = Urls.link(input)
+        return if (link != null) importLink(boxId, link, fresh) else ImportResult(parse(input.take(MAX_TEXT)))
     }
 
-    private suspend fun importLink(boxId: UUID, link: String, fresh: Boolean): ImportResult {
-        val shared = Urls.clean(link)!!
+    private fun requireParser(): RecipeParser =
+        parser ?: throw ApiException(HttpStatusCode.ServiceUnavailable, "Recipe import isn't set up on the server (no GEMINI_API_KEY).")
+
+    /** Imports the already-cleaned address [shared]. */
+    private suspend fun importLink(boxId: UUID, shared: String, fresh: Boolean): ImportResult {
         cached(shared, fresh)?.let { return result(boxId, it) }
 
         val page = fetcher.fetch(shared)
@@ -56,7 +60,7 @@ class ImportService(
 
     private suspend fun parse(source: String): RecipeContent {
         if (source.isBlank()) throw ApiException(HttpStatusCode.BadRequest, "Paste a link or a recipe.")
-        val draft = parser!!.parse(source)
+        val draft = requireParser().parse(source)
         if (draft.title.isBlank()) throw ApiException(HttpStatusCode.UnprocessableEntity, "Couldn't find a recipe there.")
         // Models sometimes repeat the amount as a "range" or send zero; keep the data clean.
         val ingredients = draft.ingredients.map { ingredient ->

@@ -14,7 +14,6 @@ a Ktor server with Postgres sits behind them.
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| `POST` | `/auth/code` | none | Check a code (`{"code": …}`): an invite returns `{}`, the review code returns a session |
 | `POST` | `/auth/passkey/sign-up/start`, `…/finish` | none | Create an account from an invite with a new passkey; returns a session token |
 | `POST` | `/auth/passkey/sign-in/start`, `…/finish` | none | Sign in with a passkey; returns a session token |
 | `POST` | `/auth/passkey/add/start`, `…/finish` | Bearer | Add another passkey to your account |

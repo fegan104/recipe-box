@@ -1,6 +1,5 @@
 package com.frankegan.recipe_box.auth
 
-import com.frankegan.recipe_box.model.CodeRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.auth.Authentication
@@ -10,16 +9,12 @@ import io.ktor.server.auth.parseAuthorizationHeader
 import io.ktor.server.auth.principal
 import io.ktor.http.auth.HttpAuthHeader
 import io.ktor.server.application.install
-import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
-import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
-import io.ktor.server.plugins.ratelimit.rateLimit
-import com.frankegan.recipe_box.SIGN_IN_LIMIT
 
 const val AUTH_SESSION = "session"
 
@@ -35,12 +30,6 @@ fun Application.installAuth(auth: AuthService) {
 
 fun Route.authRoutes(auth: AuthService) {
     route("/auth") {
-        // Codes can be guessed, so tries are limited.
-        rateLimit(SIGN_IN_LIMIT) {
-            post("/code") {
-                call.respond(auth.checkCode(call.receive<CodeRequest>().code))
-            }
-        }
         authenticate(AUTH_SESSION) {
             post("/logout") {
                 call.bearerToken()?.let { auth.logout(it) }
@@ -51,10 +40,6 @@ fun Route.authRoutes(auth: AuthService) {
     authenticate(AUTH_SESSION) {
         get("/me") {
             call.respond(call.currentUser().toDto())
-        }
-        delete("/me") {
-            auth.deleteAccount(call.currentUser().id)
-            call.respond(HttpStatusCode.NoContent)
         }
     }
 }
