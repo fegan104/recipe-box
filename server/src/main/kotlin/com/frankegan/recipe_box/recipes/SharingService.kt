@@ -3,6 +3,7 @@ package com.frankegan.recipe_box.recipes
 import com.frankegan.recipe_box.ApiException
 import com.frankegan.recipe_box.auth.InviteCodes
 import com.frankegan.recipe_box.db.BoxMembers
+import com.frankegan.recipe_box.db.Changes
 import com.frankegan.recipe_box.db.Invites
 import com.frankegan.recipe_box.db.RecipeBoxes
 import com.frankegan.recipe_box.db.Users
@@ -28,6 +29,7 @@ import java.util.UUID
 /** Inviting people to a box, joining one, and who's in it. Any member can invite. */
 class SharingService(
     private val db: Database,
+    private val changes: Changes = Changes(),
     private val clock: Clock = Clock.systemUTC(),
     private val inviteLifetime: Duration = Duration.ofDays(7),
 ) {
@@ -59,13 +61,14 @@ class SharingService(
     }
 
     /** Adds the user to the invite's box. Joining a box you're already in is fine. */
-    suspend fun join(userId: UUID, code: String): RecipeBox = db.query {
+    suspend fun join(userId: UUID, code: String): RecipeBox = changes.record(db) { touch ->
         val invite = Invites.selectAll()
             .where { (Invites.token eq InviteCodes.normalize(code)) and (Invites.expiresAt greater clock.instant()) }
             .singleOrNull()
             ?: throw ApiException(HttpStatusCode.NotFound, "That invite code isn't valid or has expired.")
         val boxId = invite[Invites.boxId]
             ?: throw ApiException(HttpStatusCode.BadRequest, "That code is for creating an account, not joining a box.")
+        touch(boxId.value)
         BoxMembers.insertIgnore {
             it[BoxMembers.boxId] = boxId
             it[BoxMembers.userId] = userId
@@ -85,7 +88,7 @@ class SharingService(
     }
 
     /** Leaving is removing yourself. Only the owner removes others, and the owner can't leave. */
-    suspend fun removeMember(userId: UUID, boxId: UUID, memberId: UUID) = db.query {
+    suspend fun removeMember(userId: UUID, boxId: UUID, memberId: UUID) = changes.record(db) { touch ->
         val ownerId = requireMember(userId, boxId)[RecipeBoxes.ownerId].value
         when {
             memberId == ownerId ->
@@ -93,6 +96,7 @@ class SharingService(
             memberId != userId && userId != ownerId ->
                 throw ApiException(HttpStatusCode.Forbidden, "Only the box's owner can remove people.")
         }
+        touch(boxId)
         BoxMembers.deleteWhere { (BoxMembers.boxId eq boxId) and (BoxMembers.userId eq memberId) }
     }
 }

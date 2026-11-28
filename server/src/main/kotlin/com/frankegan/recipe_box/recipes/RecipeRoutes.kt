@@ -23,7 +23,8 @@ fun Route.recipeRoutes(recipes: RecipeService) = authenticate(AUTH_SESSION) {
     route("/boxes") {
         get { call.respond(recipes.boxes(call.userId)) }
         post {
-            call.respond(HttpStatusCode.Created, recipes.createBox(call.userId, call.receive<BoxRequest>().name))
+            val request = call.receive<BoxRequest>()
+            call.respond(HttpStatusCode.Created, recipes.createBox(call.userId, request.name, request.id?.toUuid()))
         }
         route("/{boxId}") {
             put { call.respond(recipes.renameBox(call.userId, call.uuid("boxId"), call.receive<BoxRequest>().name)) }
@@ -32,8 +33,10 @@ fun Route.recipeRoutes(recipes: RecipeService) = authenticate(AUTH_SESSION) {
                 call.respond(HttpStatusCode.NoContent)
             }
             get("/recipes") { call.respond(recipes.recipes(call.userId, call.uuid("boxId"))) }
+            /** `?id=` gives the new recipe an id made by the app. */
             post("/recipes") {
-                val recipe = recipes.createRecipe(call.userId, call.uuid("boxId"), call.receive<RecipeContent>())
+                val id = call.request.queryParameters["id"]?.toUuid()
+                val recipe = recipes.createRecipe(call.userId, call.uuid("boxId"), call.receive<RecipeContent>(), id)
                 call.respond(HttpStatusCode.Created, recipe)
             }
         }
@@ -52,8 +55,9 @@ fun Route.recipeRoutes(recipes: RecipeService) = authenticate(AUTH_SESSION) {
             call.respond(HttpStatusCode.NoContent)
         }
         post("/copy") {
-            val toBox = call.receive<CopyRecipeRequest>().boxId.toUuid()
-            call.respond(HttpStatusCode.Created, recipes.copyRecipe(call.userId, call.uuid("recipeId"), toBox))
+            val request = call.receive<CopyRecipeRequest>()
+            val copy = recipes.copyRecipe(call.userId, call.uuid("recipeId"), request.boxId.toUuid(), request.id?.toUuid())
+            call.respond(HttpStatusCode.Created, copy)
         }
     }
 }

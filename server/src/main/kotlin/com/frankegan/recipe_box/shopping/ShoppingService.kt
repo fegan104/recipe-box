@@ -1,16 +1,17 @@
 package com.frankegan.recipe_box.shopping
 
 import com.frankegan.recipe_box.ApiException
+import com.frankegan.recipe_box.db.Changes
 import com.frankegan.recipe_box.db.ShoppingItems
 import com.frankegan.recipe_box.db.query
 import com.frankegan.recipe_box.db.requireMember
 import com.frankegan.recipe_box.model.ShoppingItem
 import io.ktor.http.HttpStatusCode
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.max
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
@@ -25,32 +26,37 @@ import java.util.UUID
 /**
  * A shopping list per box. Anyone in the box can read and change it, and every
  * change is announced on [changes] so open lists can refresh straight away.
- *
- * The announcements live in this server's memory, so they reach everyone only
- * while the app runs as a single instance (Cloud Run max-instances=1, which a
- * family app never outgrows).
  */
-class ShoppingService(private val db: Database, private val clock: Clock = Clock.systemUTC()) {
-    private val changedBoxes = MutableSharedFlow<UUID>(extraBufferCapacity = 64)
-
-    /** The id of every box whose list changes. */
-    val changes: SharedFlow<UUID> = changedBoxes
-
+class ShoppingService(
+    private val db: Database,
+    val changes: Changes = Changes(),
+    private val clock: Clock = Clock.systemUTC(),
+) {
     suspend fun items(userId: UUID, boxId: UUID): List<ShoppingItem> = db.query {
         requireMember(userId, boxId)
         list(boxId)
     }
 
-    suspend fun add(userId: UUID, boxId: UUID, texts: List<String>, recipeId: UUID?): List<ShoppingItem> = change(boxId) {
+    /**
+     * Adds [texts] to the end of the list. [ids], made by the app, match [texts] one to one;
+     * an id that already exists is skipped, so sending the same items twice adds them once.
+     */
+    suspend fun add(userId: UUID, boxId: UUID, texts: List<String>, recipeId: UUID?, ids: List<UUID>? = null): List<ShoppingItem> = change(boxId) {
         requireMember(userId, boxId)
-        val lines = texts.map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.any { it.length > 300 }) throw ApiException(HttpStatusCode.BadRequest, "Items must be under 300 characters.")
+        if (ids != null && ids.size != texts.size) throw ApiException(HttpStatusCode.BadRequest, "Give one id per item.")
+        val existing = ids?.let { ShoppingItems.select(ShoppingItems.id).where { ShoppingItems.id inList it }.map { row -> row[ShoppingItems.id].value }.toSet() }.orEmpty()
+        val lines = texts.indices
+            .map { ids?.get(it) to texts[it].trim() }
+            .filter { (id, text) -> text.isNotEmpty() && id !in existing }
+        if (lines.any { it.second.length > 300 }) throw ApiException(HttpStatusCode.BadRequest, "Items must be under 300 characters.")
         val next = (ShoppingItems.select(ShoppingItems.position.max()).where { ShoppingItems.boxId eq boxId }
             .single()[ShoppingItems.position.max()] ?: -1) + 1
         val now = clock.instant()
         ShoppingItems.batchInsert(lines.withIndex()) { (index, line) ->
+            val (id, text) = line
+            if (id != null) this[ShoppingItems.id] = id
             this[ShoppingItems.boxId] = boxId
-            this[ShoppingItems.text] = line
+            this[ShoppingItems.text] = text
             this[ShoppingItems.position] = next + index
             this[ShoppingItems.recipeId] = recipeId
             this[ShoppingItems.createdBy] = userId
@@ -92,24 +98,14 @@ class ShoppingService(private val db: Database, private val clock: Clock = Clock
     }
 
     /** Runs [block], announces the change, and returns the box's list as it now stands. */
-    private suspend fun change(boxId: UUID, block: JdbcTransaction.() -> Unit): List<ShoppingItem> {
-        val items = db.query { block(); list(boxId) }
-        changedBoxes.tryEmit(boxId)
-        return items
-    }
+    private suspend fun change(boxId: UUID, block: JdbcTransaction.() -> Unit): List<ShoppingItem> =
+        changes.record(db) { touch -> touch(boxId); block(); list(boxId) }
 
     private fun JdbcTransaction.list(boxId: UUID): List<ShoppingItem> =
         ShoppingItems.selectAll()
             .where { ShoppingItems.boxId eq boxId }
             .orderBy(ShoppingItems.position to SortOrder.ASC, ShoppingItems.createdAt to SortOrder.ASC)
-            .map {
-                ShoppingItem(
-                    id = it[ShoppingItems.id].value.toString(),
-                    text = it[ShoppingItems.text],
-                    checked = it[ShoppingItems.checked],
-                    recipeId = it[ShoppingItems.recipeId]?.toString(),
-                )
-            }
+            .map { it.toShoppingItem() }
 
     /** The item's box, or 404 if the item doesn't exist or isn't in one of the user's boxes. */
     private fun JdbcTransaction.requireItem(userId: UUID, itemId: UUID): UUID {
@@ -119,3 +115,10 @@ class ShoppingService(private val db: Database, private val clock: Clock = Clock
         return boxId
     }
 }
+
+internal fun ResultRow.toShoppingItem() = ShoppingItem(
+    id = this[ShoppingItems.id].value.toString(),
+    text = this[ShoppingItems.text],
+    checked = this[ShoppingItems.checked],
+    recipeId = this[ShoppingItems.recipeId]?.toString(),
+)
