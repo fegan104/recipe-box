@@ -83,9 +83,16 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
         val current = items ?: return@rememberReorderableLazyListState
         val fromIndex = current.indexOfFirst { it.id == from.key }
         val toIndex = current.indexOfFirst { it.id == to.key }
-        // Items move within their own aisle; headings and other aisles stay put.
-        if (fromIndex >= 0 && toIndex >= 0 && current[fromIndex].aisle == current[toIndex].aisle) {
-            dragged = current.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+        if (fromIndex < 0 || toIndex < 0) return@rememberReorderableLazyListState
+        val moving = current[fromIndex]
+        val target = current[toIndex]
+        dragged = if (moving.aisle == target.aisle) {
+            current.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+        } else {
+            // Into another aisle: it joins at the edge it came in from (the top going down, the bottom going up).
+            val rest = current.toMutableList().apply { removeAt(fromIndex) }
+            val at = rest.indexOf(target) + if (fromIndex < toIndex) 0 else 1
+            rest.apply { add(at, moving.copy(aisle = target.aisle)) }
         }
     }
 
@@ -186,8 +193,15 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
                                         onClick = {},
                                         modifier = Modifier.draggableHandle(
                                             onDragStopped = {
-                                                val order = dragged?.map { it.id } ?: return@draggableHandle
-                                                scope.launch { store.reorderShopping(box.id, order) }
+                                                val now = dragged ?: return@draggableHandle
+                                                val order = now.map { it.id }
+                                                val aisle = now.firstOrNull { it.id == item.id }?.aisle
+                                                // Compare with the saved list: the item on screen already shows where it was dropped.
+                                                val before = saved?.firstOrNull { it.id == item.id }?.aisle
+                                                scope.launch {
+                                                    if (aisle != null && aisle != before) store.moveShoppingItem(box.id, item.id, aisle, order)
+                                                    else store.reorderShopping(box.id, order)
+                                                }
                                             },
                                         ),
                                     ) { Icon(Res.drawable.drag_handle, "Reorder") }
@@ -204,9 +218,13 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
     editing?.let { item ->
         EditItemDialog(
             item = item,
-            onSave = { text ->
+            onSave = { text, aisle ->
                 editing = null
-                scope.launch { store.renameShoppingItem(item.id, text) }
+                val order = items?.map { it.id }.orEmpty()
+                scope.launch {
+                    if (text != item.text) store.renameShoppingItem(item.id, text)
+                    if (aisle != item.aisle) store.moveShoppingItem(box.id, item.id, aisle, order)
+                }
             },
             onRemove = {
                 editing = null
@@ -254,15 +272,34 @@ private fun CheckSquare(checked: Boolean) {
     }
 }
 
-/** Rename or remove one item. */
+/** Rename an item, move it to another aisle (any aisle, even one with nothing in it yet), or remove it. */
 @Composable
-private fun EditItemDialog(item: ShoppingItem, onSave: (String) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+private fun EditItemDialog(item: ShoppingItem, onSave: (String, Aisle) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
     var text by rememberSaveable(item.id) { mutableStateOf(item.text) }
+    var aisle by rememberSaveable(item.id) { mutableStateOf(item.aisle) }
+    var choosing by remember { mutableStateOf(false) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit item") },
-        text = { KitchenTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(text.trim()) }, enabled = text.isNotBlank()) { Text("Save") } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                KitchenTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true)
+                Box {
+                    androidx.compose.material3.TextButton(onClick = { choosing = true }) {
+                        Text("Aisle: ${aisle.label}")
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                        Aisle.entries.forEach { option ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(option.label) },
+                                onClick = { aisle = option; choosing = false },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(text.trim(), aisle) }, enabled = text.isNotBlank()) { Text("Save") } },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = onRemove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
         },

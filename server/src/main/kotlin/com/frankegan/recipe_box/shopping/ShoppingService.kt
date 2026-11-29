@@ -25,6 +25,7 @@ import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import org.jetbrains.exposed.v1.jdbc.insert
 import java.time.Clock
 import java.util.UUID
 
@@ -81,15 +82,27 @@ class ShoppingService(
         }
     }
 
-    suspend fun update(userId: UUID, itemId: UUID, text: String?, checked: Boolean?): List<ShoppingItem> {
+    /** Changes an item. Moving it to another [aisle] also corrects that aisle for every item like it ("flour"). */
+    suspend fun update(userId: UUID, itemId: UUID, text: String?, checked: Boolean?, aisle: Aisle? = null): List<ShoppingItem> {
         val boxId = db.query { requireItem(userId, itemId) }
         if (text != null) sortAisles(boxId, listOf(text))
         return change(boxId) {
             val clean = text?.trim()
             if (clean != null && clean.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, "An item can't be empty.")
-            ShoppingItems.update({ ShoppingItems.id eq itemId }) {
-                if (clean != null) it[ShoppingItems.text] = clean.take(300)
-                if (checked != null) it[ShoppingItems.checked] = checked
+            if (clean != null || checked != null) {
+                ShoppingItems.update({ ShoppingItems.id eq itemId }) {
+                    if (clean != null) it[ShoppingItems.text] = clean.take(300)
+                    if (checked != null) it[ShoppingItems.checked] = checked
+                }
+            }
+            if (aisle != null) {
+                val key = aisleKey(ShoppingItems.select(ShoppingItems.text).where { ShoppingItems.id eq itemId }.single()[ShoppingItems.text])
+                ItemAisles.deleteWhere { ItemAisles.key eq key }
+                ItemAisles.insert {
+                    it[ItemAisles.key] = key
+                    it[ItemAisles.aisle] = aisle
+                    it[ItemAisles.createdAt] = clock.instant()
+                }
             }
         }
     }

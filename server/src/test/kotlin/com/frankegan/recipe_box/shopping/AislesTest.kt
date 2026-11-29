@@ -77,6 +77,16 @@ class AislesTest {
     }
 
     @Test
+    fun movingAnItemToAnotherAisleIsRememberedForItemsLikeIt() = aislesTest { s ->
+        val item = s.add("2 lemons").single()
+        val moved = s.alex.client.patch("/shopping/${item.id}") { setBody(UpdateShoppingItem(aisle = Aisle.PANTRY)) }
+        assertEquals(Aisle.PANTRY, moved.body<List<ShoppingItem>>().single().aisle)
+        // Lemons added later go to the same aisle, without asking the sorter again.
+        assertEquals(listOf(Aisle.PANTRY, Aisle.PANTRY), s.add("3 Lemons").map { it.aisle })
+        assertEquals(listOf(listOf("lemons")), s.sorter.asked)
+    }
+
+    @Test
     fun renamingAnItemSortsItAgain() = aislesTest { s ->
         val item = s.add("milk").single()
         val renamed = s.alex.client.patch("/shopping/${item.id}") { setBody(UpdateShoppingItem(text = "lemons")) }

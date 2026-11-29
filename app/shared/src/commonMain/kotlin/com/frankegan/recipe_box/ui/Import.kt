@@ -91,7 +91,8 @@ fun NewRecipeDialog(api: RecipeBoxApi, boxId: String, onTypeIt: () -> Unit, onIm
             )
             KitchenTextField(
                 input, { input = it },
-                Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                // A pasted recipe scrolls inside the box instead of pushing the buttons off screen.
+                Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 240.dp),
                 placeholder = { Text("https://… or the recipe itself") },
             )
             if (importer.busy) ImportProgress()

@@ -139,6 +139,19 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
             dao.updateShopping(listOf(row.copy(text = text ?: row.text, checked = checked ?: row.checked, aisle = aisle)))
         }
 
+    /**
+     * Drops an item into another [aisle] at its place in [order], the whole list top to bottom. Items like
+     * it ("flour") move too, and the server remembers that aisle for them from now on.
+     */
+    suspend fun moveShoppingItem(boxId: String, itemId: String, aisle: Aisle, order: List<String>) =
+        change(Pending.UpdateShopping(itemId, text = null, checked = null, aisle = aisle), Pending.ReorderShopping(boxId, order)) {
+            val moved = dao.shoppingItem(itemId) ?: return@change
+            val key = aisleKey(moved.text)
+            val rows = dao.shoppingNow(boxId).map { if (aisleKey(it.text) == key) it.copy(aisle = aisle.name) else it }.associateBy { it.id }
+            val ordered = order.mapNotNull { rows[it] } + rows.values.filter { it.id !in order }
+            dao.updateShopping(ordered.mapIndexed { i, row -> row.copy(position = i) })
+        }
+
     suspend fun deleteShoppingItem(itemId: String) = change(Pending.DeleteShopping(itemId)) { dao.deleteShoppingItem(itemId) }
 
     suspend fun reorderShopping(boxId: String, itemIds: List<String>) = change(Pending.ReorderShopping(boxId, itemIds)) {
@@ -228,18 +241,18 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
             is Pending.DeleteRecipe -> api.deleteRecipe(change.id)
             is Pending.CopyRecipe -> api.copyRecipe(change.fromId, change.toBoxId, change.id)
             is Pending.AddShopping -> api.addToShopping(change.boxId, change.texts, change.recipeId, change.ids)
-            is Pending.UpdateShopping -> api.updateShoppingItem(change.id, change.text, change.checked)
+            is Pending.UpdateShopping -> api.updateShoppingItem(change.id, change.text, change.checked, change.aisle)
             is Pending.DeleteShopping -> api.deleteShoppingItem(change.id)
             is Pending.ReorderShopping -> api.reorderShopping(change.boxId, change.itemIds)
             is Pending.ClearShopping -> api.clearShopping(change.boxId, change.onlyChecked)
         }
     }
 
-    private suspend fun change(pending: Pending, local: suspend () -> Unit) {
+    private suspend fun change(vararg pending: Pending, local: suspend () -> Unit) {
         db.useWriterConnection { connection ->
             connection.immediateTransaction {
                 local()
-                dao.addPending(PendingRow(json = format.encodeToString(pending)))
+                pending.forEach { dao.addPending(PendingRow(json = format.encodeToString<Pending>(it))) }
             }
         }
         requestSync()
@@ -287,7 +300,8 @@ sealed interface Pending {
     @Serializable @SerialName("copyRecipe") data class CopyRecipe(val id: String, val fromId: String, val toBoxId: String) : Pending
     @Serializable @SerialName("addShopping")
     data class AddShopping(val boxId: String, val texts: List<String>, val ids: List<String>, val recipeId: String?) : Pending
-    @Serializable @SerialName("updateShopping") data class UpdateShopping(val id: String, val text: String?, val checked: Boolean?) : Pending
+    @Serializable @SerialName("updateShopping")
+    data class UpdateShopping(val id: String, val text: String?, val checked: Boolean?, val aisle: Aisle? = null) : Pending
     @Serializable @SerialName("deleteShopping") data class DeleteShopping(val id: String) : Pending
     @Serializable @SerialName("reorderShopping") data class ReorderShopping(val boxId: String, val itemIds: List<String>) : Pending
     @Serializable @SerialName("clearShopping") data class ClearShopping(val boxId: String, val onlyChecked: Boolean) : Pending
