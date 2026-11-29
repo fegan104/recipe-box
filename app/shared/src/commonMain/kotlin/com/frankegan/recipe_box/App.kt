@@ -1,5 +1,15 @@
 package com.frankegan.recipe_box
 
+import com.frankegan.recipe_box.ui.PredictiveBackHandler
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -22,7 +32,6 @@ import com.frankegan.recipe_box.model.ImportResult
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
 import com.frankegan.recipe_box.model.SessionResponse
-import com.frankegan.recipe_box.ui.BackHandler
 import com.frankegan.recipe_box.ui.BoxScreen
 import com.frankegan.recipe_box.ui.BoxesScreen
 import com.frankegan.recipe_box.ui.EditRecipeScreen
@@ -137,64 +146,99 @@ fun App(
         LaunchedEffect(session.token) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.api.changes().collect { app.store.requestSync() } }
         }
-        BackHandler(enabled = app.backStack.size > 1) { app.back() }
-        when (val screen = app.backStack.last()) {
-            Screen.Boxes -> BoxesScreen(
-                api = app.api,
-                store = app.store,
-                user = session.user,
-                onOpen = { app.open(Screen.Box(it)) },
-                onSearch = { app.open(Screen.Search(box = null)) },
-                onSignOut = app::signOut,
-            )
-            is Screen.Box -> BoxScreen(
-                api = app.api,
-                store = app.store,
-                opened = screen.box,
-                myId = session.user.id,
-                onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
-                onNewRecipe = { app.open(Screen.EditRecipe(screen.box.id, recipe = null)) },
-                onImported = { app.imported(screen.box.id, it) },
-                onShopping = { app.open(Screen.Shopping(screen.box)) },
-                onSearch = { app.open(Screen.Search(screen.box)) },
-                onBack = app::back,
-            )
-            is Screen.RecipeDetail -> RecipeScreen(
-                store = app.store,
-                recipeId = screen.recipeId,
-                notice = screen.notice,
-                onEdit = { app.open(Screen.EditRecipe(it.boxId, it)) },
-                onBack = app::back,
-            )
-            is Screen.EditRecipe -> EditRecipeScreen(
-                api = app.api,
-                store = app.store,
-                boxId = screen.boxId,
-                recipe = screen.recipe,
-                draft = screen.draft,
-                onSaved = { saved ->
-                    app.back()
-                    if (screen.recipe == null) app.open(Screen.RecipeDetail(saved.id))
-                },
-                onBack = app::back,
-            )
-            is Screen.Search -> SearchScreen(
-                store = app.store,
-                box = screen.box,
-                onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
-                onBack = app::back,
-            )
-            is Screen.Shopping -> ShoppingScreen(store = app.store, box = screen.box, onBack = app::back)
-            is Screen.ImportShared -> ImportSharedScreen(
-                api = app.api,
-                store = app.store,
-                text = screen.text,
-                onImported = { boxId, result ->
-                    app.back()
-                    app.imported(boxId, result)
-                },
-                onBack = app::back,
-            )
+        // Swiping back peeks at the screen underneath (Android's predictive back), then goes there on release.
+        var backProgress by remember { mutableFloatStateOf(0f) }
+        PredictiveBackHandler(
+            enabled = app.backStack.size > 1,
+            onProgress = { backProgress = it },
+            onCancel = { backProgress = 0f },
+            onBack = { backProgress = 0f; app.back() },
+        )
+        val stack = app.backStack
+        val peeking = backProgress > 0f && stack.size > 1
+        Box(Modifier.fillMaxSize()) {
+            for (index in (if (peeking) stack.lastIndex - 1 else stack.lastIndex)..stack.lastIndex) {
+                // Keyed by place in the stack, so the screen underneath stays put when the top one goes.
+                key(index, stack[index]) {
+                    val top = index == stack.lastIndex
+                    Box(if (top && peeking) Modifier.fillMaxSize().peek(backProgress) else Modifier.fillMaxSize()) {
+                        AppScreen(app, session, stack[index])
+                    }
+                }
+            }
         }
+    }
+}
+
+/** The top screen shrinking and sliding away as a back swipe goes on, like Android's own back animation. */
+private fun Modifier.peek(progress: Float): Modifier = graphicsLayer {
+    val scale = 1f - 0.1f * progress
+    scaleX = scale
+    scaleY = scale
+    translationX = size.width * 0.06f * progress
+    shape = RoundedCornerShape(32.dp * progress)
+    clip = true
+}
+
+/** One screen of the app. */
+@Composable
+private fun AppScreen(app: AppViewModel, session: SessionResponse, screen: Screen) {
+    when (screen) {
+        Screen.Boxes -> BoxesScreen(
+            api = app.api,
+            store = app.store,
+            user = session.user,
+            onOpen = { app.open(Screen.Box(it)) },
+            onSearch = { app.open(Screen.Search(box = null)) },
+            onSignOut = app::signOut,
+        )
+        is Screen.Box -> BoxScreen(
+            api = app.api,
+            store = app.store,
+            opened = screen.box,
+            myId = session.user.id,
+            onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
+            onNewRecipe = { app.open(Screen.EditRecipe(screen.box.id, recipe = null)) },
+            onImported = { app.imported(screen.box.id, it) },
+            onShopping = { app.open(Screen.Shopping(screen.box)) },
+            onSearch = { app.open(Screen.Search(screen.box)) },
+            onBack = app::back,
+        )
+        is Screen.RecipeDetail -> RecipeScreen(
+            store = app.store,
+            recipeId = screen.recipeId,
+            notice = screen.notice,
+            onEdit = { app.open(Screen.EditRecipe(it.boxId, it)) },
+            onBack = app::back,
+        )
+        is Screen.EditRecipe -> EditRecipeScreen(
+            api = app.api,
+            store = app.store,
+            boxId = screen.boxId,
+            recipe = screen.recipe,
+            draft = screen.draft,
+            onSaved = { saved ->
+                app.back()
+                if (screen.recipe == null) app.open(Screen.RecipeDetail(saved.id))
+            },
+            onBack = app::back,
+        )
+        is Screen.Search -> SearchScreen(
+            store = app.store,
+            box = screen.box,
+            onOpenRecipe = { app.open(Screen.RecipeDetail(it.id)) },
+            onBack = app::back,
+        )
+        is Screen.Shopping -> ShoppingScreen(store = app.store, box = screen.box, onBack = app::back)
+        is Screen.ImportShared -> ImportSharedScreen(
+            api = app.api,
+            store = app.store,
+            text = screen.text,
+            onImported = { boxId, result ->
+                app.back()
+                app.imported(boxId, result)
+            },
+            onBack = app::back,
+        )
     }
 }
