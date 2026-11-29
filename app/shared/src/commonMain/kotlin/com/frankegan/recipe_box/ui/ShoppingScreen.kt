@@ -145,13 +145,14 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
                 if (list.isEmpty()) {
                     item(key = "empty") {
                         Column(
-                            Modifier.fillMaxWidth().padding(32.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
+                            GroceryStillLife()
                             Text("NOTHING ON THE LIST", style = MaterialTheme.typography.labelLarge)
                             Text(
-                                "Add items above, or add a recipe's ingredients from its ⋮ menu.",
+                                "The bag's empty. Add what you need above, or send a recipe's ingredients here from its ⋮ menu.",
                                 style = MaterialTheme.typography.bodyLarge,
                                 textAlign = TextAlign.Center,
                             )
