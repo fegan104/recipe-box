@@ -218,13 +218,9 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
     editing?.let { item ->
         EditItemDialog(
             item = item,
-            onSave = { text, aisle ->
+            onSave = { text ->
                 editing = null
-                val order = items?.map { it.id }.orEmpty()
-                scope.launch {
-                    if (text != item.text) store.renameShoppingItem(item.id, text)
-                    if (aisle != item.aisle) store.moveShoppingItem(box.id, item.id, aisle, order)
-                }
+                if (text != item.text) scope.launch { store.renameShoppingItem(item.id, text) }
             },
             onRemove = {
                 editing = null
@@ -272,34 +268,15 @@ private fun CheckSquare(checked: Boolean) {
     }
 }
 
-/** Rename an item, move it to another aisle (any aisle, even one with nothing in it yet), or remove it. */
+/** Rename or remove one item. */
 @Composable
-private fun EditItemDialog(item: ShoppingItem, onSave: (String, Aisle) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+private fun EditItemDialog(item: ShoppingItem, onSave: (String) -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
     var text by rememberSaveable(item.id) { mutableStateOf(item.text) }
-    var aisle by rememberSaveable(item.id) { mutableStateOf(item.aisle) }
-    var choosing by remember { mutableStateOf(false) }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit item") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                KitchenTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true)
-                Box {
-                    androidx.compose.material3.TextButton(onClick = { choosing = true }) {
-                        Text("Aisle: ${aisle.label}")
-                    }
-                    androidx.compose.material3.DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
-                        Aisle.entries.forEach { option ->
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text(option.label) },
-                                onClick = { aisle = option; choosing = false },
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(text.trim(), aisle) }, enabled = text.isNotBlank()) { Text("Save") } },
+        text = { KitchenTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onSave(text.trim()) }, enabled = text.isNotBlank()) { Text("Save") } },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = onRemove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
         },
