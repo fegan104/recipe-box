@@ -10,7 +10,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,7 +70,7 @@ class HttpPageFetcher(
             if (!response.status.isSuccess()) {
                 throw ApiException(HttpStatusCode.BadGateway, "Couldn't load that page (it answered ${response.status.value}).")
             }
-            val bytes = response.bodyAsChannel().readRemaining(maxBytes).readByteArray()
+            val bytes = response.bodyAsChannel().readBuffer(maxBytes).readByteArray()
             return Page(current, bytes.decodeToString())
         }
         throw ApiException(HttpStatusCode.BadGateway, "That page redirects too many times.")
