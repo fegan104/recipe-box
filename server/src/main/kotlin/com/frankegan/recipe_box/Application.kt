@@ -50,7 +50,6 @@ import io.ktor.server.response.header
 import io.ktor.server.plugins.calllogging.CallLogging
 import io.ktor.server.plugins.compression.Compression
 import io.ktor.server.plugins.compression.excludeContentType
-import io.ktor.server.sse.SSE
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
@@ -133,8 +132,6 @@ fun Application.module(
         }
     }
     // The web app's Wasm and fonts are large; gzip shrinks them a lot.
-    // Server-sent events, for live shopping-list updates.
-    install(SSE)
     install(Compression) {
         // Compressing an event stream would hold events back until a buffer fills.
         excludeContentType(ContentType.Text.EventStream)
