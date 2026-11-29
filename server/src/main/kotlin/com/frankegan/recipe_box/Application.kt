@@ -14,6 +14,7 @@ import com.frankegan.recipe_box.importer.GeminiRecipeParser
 import com.frankegan.recipe_box.importer.HttpPageFetcher
 import com.frankegan.recipe_box.importer.ImportService
 import com.frankegan.recipe_box.importer.PageFetcher
+import com.frankegan.recipe_box.importer.IMPORT_FILES_LIMIT
 import com.frankegan.recipe_box.importer.RecipeParser
 import com.frankegan.recipe_box.shopping.AisleSorter
 import com.frankegan.recipe_box.shopping.GeminiAisleSorter
@@ -54,6 +55,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
+import io.ktor.server.request.path
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.runBlocking
@@ -123,7 +125,9 @@ fun Application.module(
     }
     install(CallLogging)
     // Nothing the app sends is anywhere near this; it just stops oversized uploads from eating memory.
-    install(RequestBodyLimit) { bodyLimit { 1024L * 1024L } }
+    install(RequestBodyLimit) {
+        bodyLimit { call -> if (call.request.path().endsWith("/import/files")) IMPORT_FILES_LIMIT else 1024L * 1024L }
+    }
     install(RateLimit) {
         // Slows down guessing invite codes: 10 tries a minute per address.
         register(SIGN_IN_LIMIT) {

@@ -82,6 +82,14 @@ data class ImportRequest(val input: String, val fresh: Boolean = false)
 @Serializable
 data class ImportResult(val content: RecipeContent, val existingRecipeId: String? = null)
 
+/** A photo or PDF of a recipe; [data] is the file's bytes in base64. */
+@Serializable
+data class RecipeFile(val name: String, val mimeType: String, val data: String)
+
+/** Imports a recipe from one PDF, or from one or more photos of its pages in order. */
+@Serializable
+data class ImportFilesRequest(val files: List<RecipeFile>)
+
 /** One line on a box's shopping list, e.g. "1 ½ cups flour". */
 @Serializable
 data class ShoppingItem(

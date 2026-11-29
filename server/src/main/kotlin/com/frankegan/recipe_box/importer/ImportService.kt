@@ -7,6 +7,7 @@ import com.frankegan.recipe_box.db.query
 import com.frankegan.recipe_box.db.requireMember
 import com.frankegan.recipe_box.model.ImportResult
 import com.frankegan.recipe_box.model.RecipeContent
+import com.frankegan.recipe_box.model.RecipeFile
 import io.ktor.http.HttpStatusCode
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -32,6 +33,11 @@ class ImportService(
         /** Bump when the prompt or schema changes so cached drafts are parsed again. */
         const val PARSER_VERSION = 3
         private const val MAX_TEXT = 30_000
+        private const val PDF = "application/pdf"
+        private val PHOTO_TYPES = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
+        private const val MAX_PHOTOS = 10
+        /** Gemini takes up to 20 MB in one request, base64 included. */
+        private const val MAX_FILE_BYTES = 15L * 1024 * 1024
     }
 
     suspend fun import(userId: UUID, boxId: UUID, input: String, fresh: Boolean): ImportResult {
@@ -58,9 +64,30 @@ class ImportService(
         return result(boxId, draft, remember = urls)
     }
 
+    /**
+     * Reads a recipe from one PDF, or one or more photos of its pages in order. Nothing is cached:
+     * there's no link to remember it by, and every photo is different.
+     */
+    suspend fun importFiles(userId: UUID, boxId: UUID, files: List<RecipeFile>): ImportResult {
+        db.query { requireMember(userId, boxId) }
+        val parser = requireParser()
+        fun reject(message: String): Nothing = throw ApiException(HttpStatusCode.BadRequest, message)
+        if (files.isEmpty()) reject("Pick a photo or a PDF of the recipe.")
+        val unsupported = files.firstOrNull { it.mimeType !in PHOTO_TYPES && it.mimeType != PDF }
+        if (unsupported != null) reject("${unsupported.name} isn't a photo or a PDF.")
+        if (files.any { it.mimeType == PDF } && files.size > 1) reject("Pick one PDF, or one or more photos.")
+        if (files.size > MAX_PHOTOS) reject("That's a lot of pages. Pick up to $MAX_PHOTOS photos.")
+        // Base64 is a third bigger than the file itself.
+        if (files.sumOf { it.data.length.toLong() } * 3 / 4 > MAX_FILE_BYTES) reject("Those files are too big. Keep them under 15 MB in all.")
+        return ImportResult(tidy(parser.parseFiles(files)))
+    }
+
     private suspend fun parse(source: String): RecipeContent {
         if (source.isBlank()) throw ApiException(HttpStatusCode.BadRequest, "Paste a link or a recipe.")
-        val draft = requireParser().parse(source)
+        return tidy(requireParser().parse(source))
+    }
+
+    private fun tidy(draft: RecipeContent): RecipeContent {
         if (draft.title.isBlank()) throw ApiException(HttpStatusCode.UnprocessableEntity, "Couldn't find a recipe there.")
         // Models sometimes repeat the amount as a "range" or send zero; keep the data clean.
         val ingredients = draft.ingredients.map { ingredient ->
