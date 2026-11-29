@@ -1,5 +1,8 @@
 package com.frankegan.recipe_box.ui
 
+import recipe_box.app.shared.generated.resources.close
+import recipe_box.app.shared.generated.resources.Res
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.collectAsState
 import com.frankegan.recipe_box.data.Store
 import androidx.compose.foundation.clickable
@@ -73,6 +76,9 @@ fun SearchScreen(store: Store, box: RecipeBox?, onOpenRecipe: (Recipe) -> Unit, 
                         placeholder = { Text("Pancakes, chocolate, cumin…") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        trailingIcon = if (query.isEmpty()) null else {
+                            { IconButton(onClick = { query = ""; focus.requestFocus() }) { Icon(Res.drawable.close, "Clear search") } }
+                        },
                     )
                 }
             }

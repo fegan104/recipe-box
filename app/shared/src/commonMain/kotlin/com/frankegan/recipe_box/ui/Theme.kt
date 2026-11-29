@@ -1,5 +1,6 @@
 package com.frankegan.recipe_box.ui
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -179,7 +180,8 @@ fun KitchenTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () 
 @Composable
 fun Checkerboard(modifier: Modifier = Modifier, square: Dp = 6.dp) {
     val ink = MaterialTheme.colorScheme.onBackground
-    Canvas(modifier.fillMaxWidth().height(square * 2)) {
+    // Clipped, so the last partial square stops at the edge instead of spilling past a border.
+    Canvas(modifier.fillMaxWidth().height(square * 2).clipToBounds()) {
         val side = square.toPx()
         val columns = (size.width / side).toInt() + 1
         for (row in 0..1) for (column in 0 until columns) {
@@ -208,6 +210,7 @@ fun KitchenTextField(
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
     keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     androidx.compose.material3.OutlinedTextField(
@@ -221,6 +224,7 @@ fun KitchenTextField(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
+        trailingIcon = trailingIcon,
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
             focusedBorderColor = ink,
             focusedLabelColor = ink,
