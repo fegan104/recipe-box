@@ -210,6 +210,7 @@ fun KitchenTextField(
     visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
     keyboardActions: androidx.compose.foundation.text.KeyboardActions = androidx.compose.foundation.text.KeyboardActions.Default,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     androidx.compose.material3.OutlinedTextField(
@@ -223,6 +224,7 @@ fun KitchenTextField(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
+        trailingIcon = trailingIcon,
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
             focusedBorderColor = ink,
             focusedLabelColor = ink,
