@@ -1,5 +1,8 @@
 package com.frankegan.recipe_box.importer
 
+import java.util.Base64
+import com.frankegan.recipe_box.model.RecipeFile
+import com.frankegan.recipe_box.model.ImportFilesRequest
 import com.frankegan.recipe_box.ApiException
 import com.frankegan.recipe_box.TestDatabase
 import com.frankegan.recipe_box.TestUser
@@ -41,7 +44,9 @@ class ImportTest {
     /** Returns [result] and records what it was asked to parse. */
     private class FakeParser(val result: RecipeContent) : RecipeParser {
         val inputs = mutableListOf<String>()
+        val files = mutableListOf<List<RecipeFile>>()
         override suspend fun parse(source: String): RecipeContent = result.also { inputs += source }
+        override suspend fun parseFiles(files: List<RecipeFile>): RecipeContent = result.also { this.files += files }
     }
 
     private val blog = Page(
@@ -146,6 +151,49 @@ class ImportTest {
             listOf(Ingredient("carrots", 2.0), Ingredient("salt", unit = "pinch"), Ingredient("leeks", 1.0, 2.0)),
             draft.ingredients,
         )
+    }
+
+    private suspend fun TestUser.importFiles(box: RecipeBox, vararg files: RecipeFile): HttpResponse =
+        client.post("/boxes/${box.id}/import/files") { setBody(ImportFilesRequest(files.toList())) }
+
+    private fun file(name: String, type: String, bytes: Int = 100) =
+        RecipeFile(name, type, Base64.getEncoder().encodeToString(ByteArray(bytes)))
+
+    @Test
+    fun importsPhotosOfARecipesPagesInOrder() = importTest { s ->
+        // Bigger than the 1 MB other requests are allowed.
+        val pages = arrayOf(file("page1.jpg", "image/jpeg", 900_000), file("page2.jpg", "image/jpeg", 900_000))
+        val result = s.alex.importFiles(s.box, *pages)
+        assertEquals(HttpStatusCode.OK, result.status)
+        assertEquals(pancakes, result.body<ImportResult>().content)
+        assertEquals(listOf("page1.jpg", "page2.jpg"), s.parser.files.single().map { it.name })
+    }
+
+    @Test
+    fun importsOnePdf() = importTest { s ->
+        assertEquals(HttpStatusCode.OK, s.alex.importFiles(s.box, file("cookbook.pdf", "application/pdf")).status)
+    }
+
+    @Test
+    fun aPdfComesAloneAndOnlyPhotosAndPdfsAreRead() = importTest { s ->
+        val mixed = s.alex.importFiles(s.box, file("cookbook.pdf", "application/pdf"), file("page.jpg", "image/jpeg"))
+        assertEquals("Pick one PDF, or one or more photos.", mixed.body<ApiError>().message)
+        val text = s.alex.importFiles(s.box, file("notes.txt", "text/plain"))
+        assertEquals("notes.txt isn't a photo or a PDF.", text.body<ApiError>().message)
+        assertEquals(HttpStatusCode.BadRequest, s.alex.importFiles(s.box).status)
+        assertEquals(emptyList(), s.parser.files)
+    }
+
+    @Test
+    fun filesHaveASizeLimit() = importTest { s ->
+        val tooBig = s.alex.importFiles(s.box, file("huge.jpg", "image/jpeg", 16 * 1024 * 1024))
+        assertEquals(HttpStatusCode.PayloadTooLarge, tooBig.status)
+        assertEquals(emptyList(), s.parser.files)
+    }
+
+    @Test
+    fun onlyMembersCanImportFiles() = importTest { s ->
+        assertEquals(HttpStatusCode.NotFound, s.sam.importFiles(s.box, file("page.jpg", "image/jpeg")).status)
     }
 
     @Test

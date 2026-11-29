@@ -1,5 +1,9 @@
 package com.frankegan.recipe_box.data
 
+import com.frankegan.recipe_box.model.RecipeFile
+import com.frankegan.recipe_box.model.ImportFilesRequest
+import io.ktor.client.plugins.timeout
+import io.ktor.client.plugins.HttpTimeout
 import com.frankegan.recipe_box.model.Aisle
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.BoxRequest
@@ -59,6 +63,8 @@ class RecipeBoxApi(
     private val client = HttpClient {
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
         install(SSE)
+        // Only requests that ask for it get a timeout (reading photos with Gemini takes a while).
+        install(HttpTimeout)
         defaultRequest {
             url(serverUrl)
             contentType(ContentType.Application.Json)
@@ -106,6 +112,14 @@ class RecipeBoxApi(
         send { put("recipes/$recipeId") { setBody(content) } }
     suspend fun deleteRecipe(recipeId: String): Unit = send { delete("recipes/$recipeId") }
     /** [input] is a link to a recipe page or the recipe's text. */
+    /** [files] are one PDF, or photos of the recipe's pages in order. */
+    suspend fun importFiles(boxId: String, files: List<RecipeFile>): ImportResult = send {
+        post("boxes/$boxId/import/files") {
+            timeout { requestTimeoutMillis = 90_000; socketTimeoutMillis = 90_000 }
+            setBody(ImportFilesRequest(files))
+        }
+    }
+
     suspend fun importRecipe(boxId: String, input: String, fresh: Boolean = false): ImportResult =
         send { post("boxes/$boxId/import") { setBody(ImportRequest(input, fresh)) } }
     suspend fun addToShopping(boxId: String, texts: List<String>, recipeId: String? = null, ids: List<String>? = null): List<ShoppingItem> =

@@ -1,5 +1,6 @@
 package com.frankegan.recipe_box.ui
 
+import com.frankegan.recipe_box.model.RecipeFile
 import androidx.compose.runtime.collectAsState
 import com.frankegan.recipe_box.data.Store
 import androidx.compose.foundation.clickable
@@ -49,11 +50,18 @@ class Importer(private val api: RecipeBoxApi) {
     var error by mutableStateOf<String?>(null)
         private set
 
-    suspend fun run(boxId: String, input: String, onImported: (ImportResult) -> Unit) {
+    suspend fun run(boxId: String, input: String, onImported: (ImportResult) -> Unit) =
+        attempt(onImported) { api.importRecipe(boxId, input) }
+
+    /** Photos go in file-name order ("page 2" before "page 10"), so the pages are read in order. */
+    suspend fun runFiles(boxId: String, files: List<RecipeFile>, onImported: (ImportResult) -> Unit) =
+        attempt(onImported) { api.importFiles(boxId, files.sortedBy { naturalKey(it.name) }) }
+
+    private suspend fun attempt(onImported: (ImportResult) -> Unit, import: suspend () -> ImportResult) {
         busy = true
         error = null
         try {
-            onImported(api.importRecipe(boxId, input))
+            onImported(import())
         } catch (e: ApiException) {
             error = e.message
         } finally {
@@ -61,6 +69,10 @@ class Importer(private val api: RecipeBoxApi) {
         }
     }
 }
+
+/** A name for sorting that puts numbers in numeric order: "page 2" before "page 10". */
+private fun naturalKey(name: String): String =
+    name.lowercase().replace(Regex("\\d+")) { it.value.padStart(10, '0') }
 
 @Composable
 private fun ImportProgress() = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -75,6 +87,7 @@ fun NewRecipeDialog(api: RecipeBoxApi, boxId: String, onTypeIt: () -> Unit, onIm
     var input by rememberSaveable { mutableStateOf("") }
     val importer = remember { Importer(api) }
     val scope = rememberCoroutineScope()
+    val pickFiles = rememberRecipeFilePicker { files -> scope.launch { importer.runFiles(boxId, files, onImported) } }
     ModalBottomSheet(
         onDismissRequest = { if (!importer.busy) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -86,7 +99,8 @@ fun NewRecipeDialog(api: RecipeBoxApi, boxId: String, onTypeIt: () -> Unit, onIm
         ) {
             Text("ADD A RECIPE", style = MaterialTheme.typography.labelLarge)
             Text(
-                "Paste a link to a recipe, or the whole recipe. It'll be filled in for you to check before saving.",
+                "Paste a link to a recipe or the whole recipe, or choose photos of its pages or a PDF. " +
+                    "It'll be filled in for you to check before saving.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             KitchenTextField(
@@ -99,7 +113,8 @@ fun NewRecipeDialog(api: RecipeBoxApi, boxId: String, onTypeIt: () -> Unit, onIm
             if (importer.busy) ImportProgress()
             importer.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onTypeIt, enabled = !importer.busy) { Text("Type it in instead") }
+                TextButton(onClick = onTypeIt, enabled = !importer.busy) { Text("Type it in") }
+                TextButton(onClick = pickFiles, enabled = !importer.busy) { Text("Photos or PDF") }
                 Spacer(Modifier.weight(1f))
                 Button(
                     onClick = { scope.launch { importer.run(boxId, input, onImported) } },

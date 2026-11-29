@@ -2,6 +2,7 @@ package com.frankegan.recipe_box.importer
 
 import com.frankegan.recipe_box.ApiException
 import com.frankegan.recipe_box.model.RecipeContent
+import com.frankegan.recipe_box.model.RecipeFile
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.cio.CIO
@@ -29,9 +30,12 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-/** Turns recipe text (or a page's recipe JSON-LD) into a [RecipeContent] draft. */
-fun interface RecipeParser {
+/** Turns recipe text (or a page's recipe JSON-LD), or photos or a PDF of a recipe, into a [RecipeContent] draft. */
+interface RecipeParser {
     suspend fun parse(source: String): RecipeContent
+
+    /** [files] are one PDF, or photos of the recipe's pages in order. */
+    suspend fun parseFiles(files: List<RecipeFile>): RecipeContent
 }
 
 /** Asks Gemini for JSON shaped exactly like [RecipeContent]. */
@@ -44,13 +48,29 @@ class GeminiRecipeParser(
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
     },
 ) : RecipeParser {
-    override suspend fun parse(source: String): RecipeContent {
-        var response = send(source)
+    override suspend fun parse(source: String): RecipeContent =
+        read(listOf(buildJsonObject { put("text", source) }))
+
+    override suspend fun parseFiles(files: List<RecipeFile>): RecipeContent = read(
+        listOf(buildJsonObject { put("text", "The recipe is in these files, in page order.") }) +
+            files.map { file ->
+                buildJsonObject {
+                    putJsonObject("inlineData") {
+                        put("mimeType", file.mimeType)
+                        put("data", file.data)
+                    }
+                }
+            },
+    )
+
+    /** Sends [parts] (text, and any photos or PDF) and reads back the draft. */
+    private suspend fun read(parts: List<JsonObject>): RecipeContent {
+        var response = send(parts)
         // Gemini sometimes answers "busy" (429/5xx) for a moment; wait and try again a couple of times.
         for (delayMillis in listOf(1_000L, 3_000L)) {
             if (response.status.value != 429 && response.status.value < 500) break
             delay(delayMillis)
-            response = send(source)
+            response = send(parts)
         }
         if (response.status.value == 429 || response.status.value >= 500) {
             throw ApiException(HttpStatusCode.ServiceUnavailable, "The recipe reader is busy right now. Try again in a minute.")
@@ -67,11 +87,11 @@ class GeminiRecipeParser(
         }
     }
 
-    private suspend fun send(source: String): HttpResponse = try {
+    private suspend fun send(parts: List<JsonObject>): HttpResponse = try {
         client.post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent") {
             header("x-goog-api-key", apiKey)
             contentType(ContentType.Application.Json)
-            setBody(request(source))
+            setBody(request(parts))
         }
     } catch (e: CancellationException) {
         throw e
@@ -79,14 +99,14 @@ class GeminiRecipeParser(
         throw ApiException(HttpStatusCode.BadGateway, "Couldn't reach the recipe reader.")
     }
 
-    private fun request(source: String) = buildJsonObject {
+    private fun request(parts: List<JsonObject>) = buildJsonObject {
         putJsonObject("systemInstruction") {
             putJsonArray("parts") { add(buildJsonObject { put("text", INSTRUCTIONS) }) }
         }
         putJsonArray("contents") {
             add(buildJsonObject {
                 put("role", "user")
-                putJsonArray("parts") { add(buildJsonObject { put("text", source) }) }
+                putJsonArray("parts") { parts.forEach { add(it) } }
             })
         }
         putJsonObject("generationConfig") {
@@ -101,7 +121,8 @@ class GeminiRecipeParser(
 
         private val INSTRUCTIONS = """
             You turn recipes into structured data for a home cook's recipe box.
-            The input is either a schema.org Recipe in JSON-LD or the text of a web page or note.
+            The input is a schema.org Recipe in JSON-LD, the text of a web page or note, or photos
+            or a PDF of a recipe (a cookbook page, a recipe card, a handwritten note).
             Extract the one main recipe. Ignore ads, stories, comments and navigation.
             - title: the recipe's name. If there is no recipe at all, return an empty title.
             - description: the recipe's own short description, or null if it has none. Never write one yourself.
