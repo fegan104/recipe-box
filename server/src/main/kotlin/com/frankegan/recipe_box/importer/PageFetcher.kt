@@ -59,6 +59,14 @@ class HttpPageFetcher(
                 current = URI(current).resolve(location).toString()
                 return@repeat
             }
+            // Some sites (Serious Eats, for one) put pages behind a bot check that only a real browser passes.
+            if (response.status.value in setOf(401, 403, 429) || response.headers["cf-mitigated"] != null) {
+                val site = URI(current).host.removePrefix("www.")
+                throw ApiException(
+                    HttpStatusCode.UnprocessableEntity,
+                    "$site doesn't let apps read its pages. Open the recipe in your browser, copy its text, and paste that here instead.",
+                )
+            }
             if (!response.status.isSuccess()) {
                 throw ApiException(HttpStatusCode.BadGateway, "Couldn't load that page (it answered ${response.status.value}).")
             }

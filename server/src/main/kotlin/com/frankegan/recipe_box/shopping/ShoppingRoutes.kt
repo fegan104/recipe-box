@@ -66,7 +66,7 @@ fun Route.shoppingRoutes(shopping: ShoppingService, db: Database) = authenticate
     route("/shopping/{itemId}") {
         patch {
             val request = call.receive<UpdateShoppingItem>()
-            call.respond(shopping.update(call.userId, call.uuid("itemId"), request.text, request.checked))
+            call.respond(shopping.update(call.userId, call.uuid("itemId"), request.text, request.checked, request.aisle))
         }
         delete { call.respond(shopping.delete(call.userId, call.uuid("itemId"))) }
     }

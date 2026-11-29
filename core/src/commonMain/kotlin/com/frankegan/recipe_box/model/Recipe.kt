@@ -100,7 +100,12 @@ data class AddShoppingItems(val texts: List<String>, val recipeId: String? = nul
 
 /** Changes one item. Fields left null stay as they are. */
 @Serializable
-data class UpdateShoppingItem(val text: String? = null, val checked: Boolean? = null)
+data class UpdateShoppingItem(
+    val text: String? = null,
+    val checked: Boolean? = null,
+    /** Moves it to another aisle, and remembers that aisle for this kind of item from now on. */
+    val aisle: Aisle? = null,
+)
 
 /** The list's new order, as item ids from top to bottom. */
 @Serializable

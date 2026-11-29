@@ -1,5 +1,6 @@
 package com.frankegan.recipe_box.data
 
+import com.frankegan.recipe_box.model.Aisle
 import com.frankegan.recipe_box.model.ApiError
 import com.frankegan.recipe_box.model.BoxRequest
 import com.frankegan.recipe_box.model.AddShoppingItems
@@ -109,8 +110,8 @@ class RecipeBoxApi(
         send { post("boxes/$boxId/import") { setBody(ImportRequest(input, fresh)) } }
     suspend fun addToShopping(boxId: String, texts: List<String>, recipeId: String? = null, ids: List<String>? = null): List<ShoppingItem> =
         send { post("boxes/$boxId/shopping") { setBody(AddShoppingItems(texts, recipeId, ids)) } }
-    suspend fun updateShoppingItem(itemId: String, text: String? = null, checked: Boolean? = null): List<ShoppingItem> =
-        send { patch("shopping/$itemId") { setBody(UpdateShoppingItem(text, checked)) } }
+    suspend fun updateShoppingItem(itemId: String, text: String? = null, checked: Boolean? = null, aisle: Aisle? = null): List<ShoppingItem> =
+        send { patch("shopping/$itemId") { setBody(UpdateShoppingItem(text, checked, aisle)) } }
     suspend fun deleteShoppingItem(itemId: String): List<ShoppingItem> = send { delete("shopping/$itemId") }
     suspend fun reorderShopping(boxId: String, itemIds: List<String>): List<ShoppingItem> =
         send { put("boxes/$boxId/shopping/order") { setBody(ReorderShoppingItems(itemIds)) } }
