@@ -2,7 +2,7 @@
 
 package com.frankegan.recipe_box
 
-import com.frankegan.recipe_box.data.SessionStore
+import com.frankegan.recipe_box.data.SavedString
 
 // Small bridges to browser APIs, written as JavaScript expressions.
 
@@ -13,12 +13,8 @@ private fun storageGet(key: String): String? = js("window.localStorage.getItem(k
 private fun storageSet(key: String, value: String): Unit = js("window.localStorage.setItem(key, value)")
 private fun storageRemove(key: String): Unit = js("window.localStorage.removeItem(key)")
 
-/** Keeps the session in the browser's local storage so a refresh doesn't sign you out. */
-class BrowserSessionStore : SessionStore {
-    override fun load(): String? = storageGet(KEY)
-    override fun save(value: String?) = if (value == null) storageRemove(KEY) else storageSet(KEY, value)
-
-    private companion object {
-        const val KEY = "recipe-box-session"
-    }
+/** Keeps a string in the browser's local storage under [key], so a refresh doesn't lose it. */
+class BrowserSavedString(private val key: String) : SavedString {
+    override fun load(): String? = storageGet(key)
+    override fun save(value: String?) = if (value == null) storageRemove(key) else storageSet(key, value)
 }

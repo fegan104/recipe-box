@@ -24,9 +24,10 @@ private fun listenForPops(onPop: (Int) -> Unit): JsAny = js(
 private fun stopListening(listener: JsAny): Unit = js("window.removeEventListener('popstate', listener)")
 
 @Composable
-actual fun SyncBrowserHistory(depth: Int, onBack: () -> Unit) {
+actual fun SyncBrowserHistory(depth: Int, onBack: () -> Unit, onForward: () -> Boolean) {
     val appDepth by rememberUpdatedState(depth)
     val back by rememberUpdatedState(onBack)
+    val forward by rememberUpdatedState(onForward)
 
     // The browser moved (back or forward): bring the app to the same depth.
     DisposableEffect(Unit) {
@@ -34,8 +35,11 @@ actual fun SyncBrowserHistory(depth: Int, onBack: () -> Unit) {
             when {
                 // Back: pop the app's screens to match.
                 appDepth > browserDepth -> repeat(appDepth - browserDepth) { back() }
-                // Forward to a screen the app has already left: there's nothing to go forward to, so undo it.
-                appDepth < browserDepth -> goBy(appDepth - browserDepth)
+                // Forward: reopen the screens gone back from. If the app has none (say, after a reload), undo it.
+                appDepth < browserDepth -> {
+                    val reopened = (1..browserDepth - appDepth).takeWhile { forward() }.size
+                    if (appDepth + reopened < browserDepth) goBy(appDepth + reopened - browserDepth)
+                }
             }
         }
         onDispose { stopListening(listener) }
