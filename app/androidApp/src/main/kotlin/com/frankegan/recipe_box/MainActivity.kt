@@ -16,12 +16,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) receive(intent)
-        val sessionStore = AndroidSessionStore(applicationContext)
+        val session = AndroidSavedString(applicationContext, "session")
+        val lastBox = AndroidSavedString(applicationContext, "lastBox")
         val database = localDatabase(applicationContext)
         setContent {
             App(
                 serverUrl = BuildConfig.SERVER_URL,
-                sessionStore = sessionStore,
+                session = session,
+                lastBox = lastBox,
                 database = database,
                 sharedText = sharedText.value,
                 onSharedTextUsed = { sharedText.value = null },

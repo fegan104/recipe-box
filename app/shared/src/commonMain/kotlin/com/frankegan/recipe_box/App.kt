@@ -1,5 +1,6 @@
 package com.frankegan.recipe_box
 
+import kotlinx.coroutines.flow.first
 import com.frankegan.recipe_box.ui.PredictiveBackHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -26,7 +27,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.frankegan.recipe_box.data.RecipeBoxApi
-import com.frankegan.recipe_box.data.SessionStore
+import com.frankegan.recipe_box.data.SavedString
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.ImportResult
 import com.frankegan.recipe_box.model.RecipeBox
@@ -61,11 +62,26 @@ sealed interface Screen {
     data class ImportShared(val text: String) : Screen
 }
 
-class AppViewModel(serverUrl: String, private val sessions: SessionStore, database: LocalDatabase) : ViewModel() {
+/**
+ * The app's state: who's signed in and which screens are open. [lastBox] remembers the box last
+ * opened on this device, and the app starts inside it, since switching boxes is the unusual case.
+ */
+class AppViewModel(
+    serverUrl: String,
+    private val sessions: SavedString,
+    private val lastBox: SavedString,
+    database: LocalDatabase,
+) : ViewModel() {
     var session by mutableStateOf(sessions.load()?.let { runCatching { Json.decodeFromString<SessionResponse>(it) }.getOrNull() })
         private set
 
-    val backStack = mutableStateListOf<Screen>(Screen.Boxes)
+    /** The box the app reopened at launch, if any; checked once the boxes have synced, in case it's gone. */
+    private val restoredBox = if (session == null) null else lastBox.load()?.let { runCatching { Json.decodeFromString<RecipeBox>(it) }.getOrNull() }
+
+    val backStack = mutableStateListOf<Screen>(Screen.Boxes).apply { restoredBox?.let { add(Screen.Box(it)) } }
+
+    /** Screens left by going back, newest last, so the browser's forward button can reopen them. */
+    private val forwardStack = mutableListOf<Screen>()
 
     val api = RecipeBoxApi(serverUrl, token = { session?.token }, onUnauthorized = ::forget)
     val store = Store(database, api, myId = { session?.user?.id })
@@ -73,6 +89,17 @@ class AppViewModel(serverUrl: String, private val sessions: SessionStore, databa
 
     init {
         if (session != null) startSyncing()
+        // If the box the app reopened was deleted or left elsewhere, go back to the list of boxes.
+        restoredBox?.let { box ->
+            viewModelScope.launch {
+                store.synced.first { it }
+                if (store.boxes().first().none { it.id == box.id }) {
+                    lastBox.save(null)
+                    backStack.removeAll { it is Screen.Box && it.box.id == box.id }
+                    if (backStack.isEmpty()) backStack.add(Screen.Boxes)
+                }
+            }
+        }
     }
 
     fun signedIn(newSession: SessionResponse) {
@@ -95,6 +122,8 @@ class AppViewModel(serverUrl: String, private val sessions: SessionStore, databa
 
     private fun forget() {
         sessions.save(null)
+        lastBox.save(null)
+        forwardStack.clear()
         session = null
         syncing?.cancel()
         viewModelScope.launch { store.clear() }
@@ -102,8 +131,21 @@ class AppViewModel(serverUrl: String, private val sessions: SessionStore, databa
         backStack.add(Screen.Boxes)
     }
 
-    fun open(screen: Screen) = backStack.add(screen)
-    fun back() = backStack.removeLastOrNull()
+    fun open(screen: Screen) {
+        forwardStack.clear() // like a browser: going somewhere new drops the way forward
+        if (screen is Screen.Box) lastBox.save(Json.encodeToString(screen.box))
+        backStack.add(screen)
+    }
+
+    fun back() {
+        if (backStack.size > 1) forwardStack.add(backStack.removeLast())
+    }
+
+    /** Reopens the screen last gone back from; false if there isn't one. */
+    fun forward(): Boolean {
+        backStack.add(forwardStack.removeLastOrNull() ?: return false)
+        return true
+    }
 
     /** After an import: review the draft, or open the copy the box already has. */
     fun imported(boxId: String, result: ImportResult) {
@@ -118,16 +160,21 @@ class AppViewModel(serverUrl: String, private val sessions: SessionStore, databa
 @Composable
 fun App(
     serverUrl: String,
-    sessionStore: SessionStore,
+    session: SavedString,
+    lastBox: SavedString,
     database: LocalDatabase,
     sharedText: String? = null,
     onSharedTextUsed: () -> Unit = {},
 ) {
     KitchenTheme {
-        val app = viewModel { AppViewModel(serverUrl, sessionStore, database) }
+        val app = viewModel { AppViewModel(serverUrl, session, lastBox, database) }
         val session = app.session
         // On the web, the browser's back and forward buttons move through screens.
-        SyncBrowserHistory(depth = if (session == null) 0 else app.backStack.size - 1, onBack = { app.back() })
+        SyncBrowserHistory(
+            depth = if (session == null) 0 else app.backStack.size - 1,
+            onBack = { app.back() },
+            onForward = { app.forward() },
+        )
         if (session == null) {
             SignInScreen(app.api, onSignedIn = app::signedIn)
             return@KitchenTheme

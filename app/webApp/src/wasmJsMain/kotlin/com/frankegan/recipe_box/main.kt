@@ -15,7 +15,7 @@ fun main() {
     val database = localDatabase()
     ComposeViewport {
         // The Ktor server serves this app, so the API is on the same origin.
-        App(serverUrl = pageOrigin() + "/", sessionStore = BrowserSessionStore(), database = database)
+        App(serverUrl = pageOrigin() + "/", session = BrowserSavedString("recipe-box-session"), lastBox = BrowserSavedString("recipe-box-last-box"), database = database)
         // Once the app has drawn its first frame, the loading screen can go.
         LaunchedEffect(Unit) { hideSplash() }
     }
