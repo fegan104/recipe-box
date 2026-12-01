@@ -7,12 +7,12 @@ import androidx.room3.Dao
 import androidx.room3.Database
 import androidx.room3.Entity
 import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 import androidx.room3.Update
-import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -20,10 +20,10 @@ import kotlinx.coroutines.flow.Flow
  * that haven't reached the server yet. Screens read only from here.
  */
 @Database(
-    entities = [BoxRow::class, RecipeRow::class, ShoppingRow::class, PendingRow::class],
-    version = 2,
+    entities = [BoxRow::class, RecipeRow::class, ShoppingRow::class, PendingRow::class, SyncStateRow::class],
+    version = 3,
     // Migrations keep changes that are still waiting to be sent; a destructive reset would lose them.
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 @ConstructedBy(LocalDatabaseConstructor::class)
 abstract class LocalDatabase : RoomDatabase() {
@@ -61,6 +61,10 @@ data class ShoppingRow(
 @Entity(tableName = "pending")
 data class PendingRow(@PrimaryKey(autoGenerate = true) val seq: Long = 0, val json: String)
 
+/** The server's version this copy is up to date with, so syncing only fetches what's newer. One row. */
+@Entity(tableName = "sync_state")
+data class SyncStateRow(@PrimaryKey val id: Int = 0, val version: Long)
+
 @Dao
 interface LocalDao {
     @Query("SELECT * FROM boxes ORDER BY name COLLATE NOCASE")
@@ -91,9 +95,10 @@ interface LocalDao {
     @Query("SELECT * FROM shopping WHERE aisle != 'OTHER'")
     suspend fun sortedShopping(): List<ShoppingRow>
 
-    @Upsert suspend fun upsertBoxes(rows: List<BoxRow>)
-    @Upsert suspend fun upsertRecipes(rows: List<RecipeRow>)
-    @Upsert suspend fun upsertShopping(rows: List<ShoppingRow>)
+    // Replace rather than @Upsert, which tries inserting first and logs the failure on the web.
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertBoxes(rows: List<BoxRow>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertRecipes(rows: List<RecipeRow>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertShopping(rows: List<ShoppingRow>)
 
     // Plain updates for rows that are already there (an upsert would try inserting first).
     @Update suspend fun updateBox(row: BoxRow)
@@ -106,6 +111,13 @@ interface LocalDao {
     @Query("DELETE FROM shopping WHERE boxId = :boxId") suspend fun deleteShoppingIn(boxId: String)
     @Query("DELETE FROM shopping WHERE boxId = :boxId AND checked = 1") suspend fun deleteCheckedIn(boxId: String)
     @Query("DELETE FROM shopping WHERE id = :id") suspend fun deleteShoppingItem(id: String)
+    @Query("DELETE FROM recipes WHERE id IN (:ids)") suspend fun deleteRecipes(ids: List<String>)
+    @Query("DELETE FROM shopping WHERE id IN (:ids)") suspend fun deleteShoppingItems(ids: List<String>)
+
+    /** Drops every box but [boxIds], with its recipes and shopping list. */
+    @Query("DELETE FROM boxes WHERE id NOT IN (:boxIds)") suspend fun keepOnlyBoxes(boxIds: List<String>)
+    @Query("DELETE FROM recipes WHERE boxId NOT IN (:boxIds)") suspend fun keepOnlyRecipesIn(boxIds: List<String>)
+    @Query("DELETE FROM shopping WHERE boxId NOT IN (:boxIds)") suspend fun keepOnlyShoppingIn(boxIds: List<String>)
 
     @Query("DELETE FROM boxes") suspend fun clearBoxes()
     @Query("DELETE FROM recipes") suspend fun clearRecipes()
@@ -116,4 +128,7 @@ interface LocalDao {
     @Query("DELETE FROM pending WHERE seq = :seq") suspend fun removePending(seq: Long)
     @Query("SELECT COUNT(*) FROM pending") suspend fun pendingCount(): Int
     @Query("SELECT COUNT(*) FROM pending") fun pendingCountFlow(): Flow<Int>
+
+    @Query("SELECT version FROM sync_state WHERE id = 0") suspend fun syncedVersion(): Long?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveSyncState(row: SyncStateRow)
 }

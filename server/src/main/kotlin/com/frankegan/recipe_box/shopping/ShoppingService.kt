@@ -2,6 +2,8 @@ package com.frankegan.recipe_box.shopping
 
 import com.frankegan.recipe_box.ApiException
 import com.frankegan.recipe_box.db.Changes
+import com.frankegan.recipe_box.db.Deleted
+import com.frankegan.recipe_box.db.Write
 import com.frankegan.recipe_box.db.ItemAisles
 import com.frankegan.recipe_box.db.ShoppingItems
 import com.frankegan.recipe_box.db.query
@@ -55,11 +57,11 @@ class ShoppingService(
      */
     suspend fun add(userId: UUID, boxId: UUID, texts: List<String>, recipeId: UUID?, ids: List<UUID>? = null): List<ShoppingItem> {
         db.query { requireMember(userId, boxId) }
-        sortAisles(boxId, texts)
-        return addSorted(userId, boxId, texts, recipeId, ids)
+        val learned = sortAisles(boxId, texts)
+        return addSorted(userId, boxId, texts, recipeId, ids, learned)
     }
 
-    private suspend fun addSorted(userId: UUID, boxId: UUID, texts: List<String>, recipeId: UUID?, ids: List<UUID>?) = change(boxId) {
+    private suspend fun addSorted(userId: UUID, boxId: UUID, texts: List<String>, recipeId: UUID?, ids: List<UUID>?, learned: Set<String>) = change(boxId) { write ->
         requireMember(userId, boxId)
         if (ids != null && ids.size != texts.size) throw ApiException(HttpStatusCode.BadRequest, "Give one id per item.")
         val existing = ids?.let { ShoppingItems.select(ShoppingItems.id).where { ShoppingItems.id inList it }.map { row -> row[ShoppingItems.id].value }.toSet() }.orEmpty()
@@ -79,22 +81,26 @@ class ShoppingService(
             this[ShoppingItems.recipeId] = recipeId
             this[ShoppingItems.createdBy] = userId
             this[ShoppingItems.createdAt] = now
+            this[ShoppingItems.version] = write.version
         }
+        restampItemsLike(write, learned)
     }
 
     /** Changes an item. Moving it to another [aisle] also corrects that aisle for every item like it ("flour"). */
     suspend fun update(userId: UUID, itemId: UUID, text: String?, checked: Boolean?, aisle: Aisle? = null): List<ShoppingItem> {
         val boxId = db.query { requireItem(userId, itemId) }
-        if (text != null) sortAisles(boxId, listOf(text))
-        return change(boxId) {
+        val learned = if (text != null) sortAisles(boxId, listOf(text)) else emptySet()
+        return change(boxId) { write ->
             val clean = text?.trim()
             if (clean != null && clean.isEmpty()) throw ApiException(HttpStatusCode.BadRequest, "An item can't be empty.")
             if (clean != null || checked != null) {
                 ShoppingItems.update({ ShoppingItems.id eq itemId }) {
                     if (clean != null) it[ShoppingItems.text] = clean.take(300)
                     if (checked != null) it[ShoppingItems.checked] = checked
+                    it[version] = write.version
                 }
             }
+            restampItemsLike(write, learned)
             if (aisle != null) {
                 val key = aisleKey(ShoppingItems.select(ShoppingItems.text).where { ShoppingItems.id eq itemId }.single()[ShoppingItems.text])
                 ItemAisles.deleteWhere { ItemAisles.key eq key }
@@ -103,34 +109,57 @@ class ShoppingService(
                     it[ItemAisles.aisle] = aisle
                     it[ItemAisles.createdAt] = clock.instant()
                 }
+                restampItemsLike(write, setOf(key))
             }
         }
     }
 
     suspend fun delete(userId: UUID, itemId: UUID): List<ShoppingItem> {
         val boxId = db.query { requireItem(userId, itemId) }
-        return change(boxId) { ShoppingItems.deleteWhere { id eq itemId } }
+        return change(boxId) { write ->
+            write.deleted(Deleted.SHOPPING_ITEM, boxId, listOf(itemId))
+            ShoppingItems.deleteWhere { id eq itemId }
+        }
     }
 
     /** Puts items in the given order. Items missing from [itemIds] (say, added meanwhile) keep their place at the end. */
-    suspend fun reorder(userId: UUID, boxId: UUID, itemIds: List<UUID>): List<ShoppingItem> = change(boxId) {
+    suspend fun reorder(userId: UUID, boxId: UUID, itemIds: List<UUID>): List<ShoppingItem> = change(boxId) { write ->
         requireMember(userId, boxId)
         val current = list(boxId).map { UUID.fromString(it.id) }
         val ordered = itemIds.filter { it in current }.distinct() + current.filterNot { it in itemIds }
         ordered.forEachIndexed { index, id ->
-            ShoppingItems.update({ (ShoppingItems.id eq id) and (ShoppingItems.boxId eq boxId) }) { it[position] = index }
+            ShoppingItems.update({ (ShoppingItems.id eq id) and (ShoppingItems.boxId eq boxId) }) {
+                it[position] = index
+                it[version] = write.version
+            }
         }
     }
 
     /** Clears the whole list, or only what's checked off. */
-    suspend fun clear(userId: UUID, boxId: UUID, onlyChecked: Boolean): List<ShoppingItem> = change(boxId) {
+    suspend fun clear(userId: UUID, boxId: UUID, onlyChecked: Boolean): List<ShoppingItem> = change(boxId) { write ->
         requireMember(userId, boxId)
-        ShoppingItems.deleteWhere { if (onlyChecked) (ShoppingItems.boxId eq boxId) and (checked eq true) else ShoppingItems.boxId eq boxId }
+        val cleared = if (onlyChecked) (ShoppingItems.boxId eq boxId) and (ShoppingItems.checked eq true) else ShoppingItems.boxId eq boxId
+        write.deleted(Deleted.SHOPPING_ITEM, boxId, ShoppingItems.select(ShoppingItems.id).where(cleared).map { it[ShoppingItems.id].value })
+        ShoppingItems.deleteWhere { cleared }
     }
 
     /** Runs [block], announces the change, and returns the box's list as it now stands. */
-    private suspend fun change(boxId: UUID, block: JdbcTransaction.() -> Unit): List<ShoppingItem> =
-        changes.record(db) { touch -> touch(boxId); block(); list(boxId) }
+    private suspend fun change(boxId: UUID, block: JdbcTransaction.(Write) -> Unit): List<ShoppingItem> =
+        changes.record(db) { write -> write.touch(boxId); block(write); list(boxId) }
+
+    /**
+     * An item's aisle is looked up by what it is ("flour"), so learning or changing the aisle of [keys]
+     * changes every item like them, in every box. Stamps those so apps fetch them again.
+     * (This reads every item's text, which is fine for a family's lists.)
+     */
+    private fun JdbcTransaction.restampItemsLike(write: Write, keys: Set<String>) {
+        if (keys.isEmpty()) return
+        val like = ShoppingItems.select(ShoppingItems.id, ShoppingItems.boxId, ShoppingItems.text)
+            .filter { aisleKey(it[ShoppingItems.text]) in keys }
+        if (like.isEmpty()) return
+        like.map { it[ShoppingItems.boxId].value }.distinct().forEach(write::touch)
+        ShoppingItems.update({ ShoppingItems.id inList like.map { it[ShoppingItems.id].value } }) { it[version] = write.version }
+    }
 
     private fun JdbcTransaction.list(boxId: UUID): List<ShoppingItem> =
         ShoppingItems.selectAll()
@@ -141,24 +170,24 @@ class ShoppingService(
 
     /**
      * Asks the sorter about [texts], and anything else on the box's list, whose aisle isn't known yet,
-     * and remembers the answers. Never fails: if the sorter can't help, those items just stay in "Other"
-     * and are asked about again next time.
+     * and remembers the answers, returning what it learned. Never fails: if the sorter can't help, those
+     * items just stay in "Other" and are asked about again next time.
      */
-    private suspend fun sortAisles(boxId: UUID, texts: List<String>) {
-        val sorter = sorter ?: return
+    private suspend fun sortAisles(boxId: UUID, texts: List<String>): Set<String> {
+        val sorter = sorter ?: return emptySet()
         val unknown = db.query {
             val onList = ShoppingItems.select(ShoppingItems.text).where { ShoppingItems.boxId eq boxId }.map { it[ShoppingItems.text] }
             val keys = (texts + onList).map(::aisleKey).filter { it.isNotEmpty() }.distinct()
             keys - ItemAisles.select(ItemAisles.key).where { ItemAisles.key inList keys }.map { it[ItemAisles.key] }.toSet()
         }
-        if (unknown.isEmpty()) return
+        if (unknown.isEmpty()) return emptySet()
         val sorted = try {
             sorter.sort(unknown)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             log.warn("Couldn't sort ${unknown.size} shopping items into aisles: ${e.message}")
-            return
+            return emptySet()
         }
         val now = clock.instant()
         db.query {
@@ -168,6 +197,7 @@ class ShoppingService(
                 this[ItemAisles.createdAt] = now
             }
         }
+        return sorted.keys
     }
 
     /** The item's box, or 404 if the item doesn't exist or isn't in one of the user's boxes. */

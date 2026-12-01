@@ -65,12 +65,15 @@ object RecipeBoxes : UUIDTable("recipe_boxes") {
     val name = varchar("name", 100)
     val ownerId = reference("owner_id", Users, onDelete = ReferenceOption.CASCADE)
     val createdAt = timestamp("created_at")
+    val version = syncVersion()
 }
 
 object BoxMembers : Table("box_members") {
     val boxId = reference("box_id", RecipeBoxes, onDelete = ReferenceOption.CASCADE)
     val userId = reference("user_id", Users, onDelete = ReferenceOption.CASCADE)
     val joinedAt = timestamp("joined_at")
+    /** When the user joined, so their apps know to download the whole box. */
+    val version = syncVersion()
     override val primaryKey = PrimaryKey(boxId, userId)
 }
 
@@ -105,6 +108,7 @@ object Recipes : UUIDTable("recipes") {
     val createdBy = reference("created_by", Users, onDelete = ReferenceOption.SET_NULL).nullable()
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
+    val version = syncVersion()
 }
 
 /**
@@ -131,6 +135,7 @@ object ShoppingItems : UUIDTable("shopping_items") {
     val recipeId = javaUUID("recipe_id").nullable()
     val createdBy = reference("created_by", Users, onDelete = ReferenceOption.SET_NULL).nullable()
     val createdAt = timestamp("created_at")
+    val version = syncVersion()
 }
 
 /** Which aisle a shopping-list item is in, remembered by its [aisleKey][com.frankegan.recipe_box.model.aisleKey] ("flour"), so each is only asked about once. */
@@ -141,4 +146,40 @@ object ItemAisles : Table("item_aisles") {
     override val primaryKey = PrimaryKey(key)
 }
 
-val allTables = arrayOf(Users, PasskeyCredentials, PasskeyCeremonies, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes, ImportCache, ShoppingItems, ItemAisles)
+/**
+ * Counts changes to what the apps keep offline. Every change takes the next number, and every row
+ * it writes is stamped with it (a `version` column), so an app can ask for just what's newer than
+ * what it has. One row; see [Changes] for why it's a row rather than a sequence.
+ */
+object SyncClock : Table("sync_clock") {
+    val id = integer("id")
+    val version = long("version")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** What a deleted row was. */
+enum class Deleted { RECIPE, SHOPPING_ITEM }
+
+/**
+ * Recipes and shopping-list items that were deleted, so apps can delete their copies. Kept forever:
+ * they're tiny. A deleted box needs no row here, since apps drop any box they can no longer see.
+ */
+object Deletions : Table("deletions") {
+    val id = javaUUID("id")
+    val kind = enumerationByName<Deleted>("kind", 20)
+    /** Not a foreign key: the box may be deleted later too. */
+    val boxId = javaUUID("box_id").index()
+    val version = long("version")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** The [SyncClock] version of the change that last wrote this row. */
+private fun Table.syncVersion() = long("version").default(0)
+
+val allTables = arrayOf(
+    Users, PasskeyCredentials, PasskeyCeremonies, Sessions, RecipeBoxes, BoxMembers, Invites, Recipes,
+    ImportCache, ShoppingItems, ItemAisles, SyncClock, Deletions,
+)
+
+/** Tables that gained a version column after they were first created. */
+internal val versionedTables = listOf(RecipeBoxes, BoxMembers, Recipes, ShoppingItems)
