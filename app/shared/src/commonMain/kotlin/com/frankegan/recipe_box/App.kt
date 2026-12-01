@@ -113,6 +113,13 @@ class AppViewModel(
         syncing = viewModelScope.launch { store.run() }
     }
 
+    /**
+     * Keeps the offline copy current while the app is on screen: syncs whenever the server says something
+     * changed, until cancelled. The UI calls this only while it's visible, so an idle phone doesn't hold
+     * a connection open (and keep the server awake).
+     */
+    suspend fun listenForSyncChanges() = api.events().collect(store::heard)
+
     fun signOut() {
         viewModelScope.launch {
             runCatching { api.logout() }
@@ -187,11 +194,10 @@ fun App(
                 onSharedTextUsed()
             }
         }
-        // While the app is on screen, sync whenever anything changes on the server (or the
-        // connection comes back). In the background it stops, so an idle phone doesn't keep the server awake.
+        // While the app is on screen, keep its copy in step with the server.
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(session.token) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.api.events().collect { app.store.heard(it) } }
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.listenForSyncChanges() }
         }
         // Swiping back peeks at the screen underneath (Android's predictive back), then goes there on release.
         var backProgress by remember { mutableFloatStateOf(0f) }
