@@ -191,7 +191,7 @@ fun App(
         // connection comes back). In the background it stops, so an idle phone doesn't keep the server awake.
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(session.token) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.api.changes().collect { app.store.requestSync() } }
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { app.api.events().collect { app.store.heard(it) } }
         }
         // Swiping back peeks at the screen underneath (Android's predictive back), then goes there on release.
         var backProgress by remember { mutableFloatStateOf(0f) }

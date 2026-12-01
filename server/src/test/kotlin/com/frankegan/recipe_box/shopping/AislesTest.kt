@@ -6,6 +6,8 @@ import com.frankegan.recipe_box.model.AddShoppingItems
 import com.frankegan.recipe_box.model.Aisle
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.ShoppingItem
+import com.frankegan.recipe_box.model.BoxRequest
+import com.frankegan.recipe_box.model.SyncChanges
 import com.frankegan.recipe_box.model.SyncData
 import com.frankegan.recipe_box.model.UpdateShoppingItem
 import com.frankegan.recipe_box.module
@@ -47,6 +49,8 @@ class AislesTest {
         }
     }
 
+    private suspend fun Setup.changes(since: Long = 0) = alex.client.get("/changes?since=$since").body<SyncChanges>()
+
     private suspend fun Setup.add(vararg texts: String) =
         alex.client.post("/boxes/${box.id}/shopping") { setBody(AddShoppingItems(texts.toList())) }.body<List<ShoppingItem>>()
 
@@ -71,9 +75,12 @@ class AislesTest {
     fun whenTheSorterFailsItemsAreStillAddedAndAskedAboutLater() = aislesTest { s ->
         s.sorter.broken = true
         assertEquals(listOf(Aisle.OTHER), s.add("milk").map { it.aisle })
+        val before = s.changes().version
         s.sorter.broken = false
         // The next change asks about milk again, along with the new item.
         assertEquals(listOf(Aisle.DAIRY, Aisle.PRODUCE), s.add("lemons").map { it.aisle })
+        // Milk's new aisle reaches the offline copy too, though milk itself didn't change.
+        assertEquals(setOf("milk" to Aisle.DAIRY, "lemons" to Aisle.PRODUCE), s.changes(before).shopping.map { it.item.text to it.item.aisle }.toSet())
     }
 
     @Test
@@ -84,6 +91,18 @@ class AislesTest {
         // Lemons added later go to the same aisle, without asking the sorter again.
         assertEquals(listOf(Aisle.PANTRY, Aisle.PANTRY), s.add("3 Lemons").map { it.aisle })
         assertEquals(listOf(listOf("lemons")), s.sorter.asked)
+    }
+
+    @Test
+    fun movingAnItemReachesItemsLikeItInOtherBoxes() = aislesTest { s ->
+        val other = s.alex.client.post("/boxes") { setBody(BoxRequest("Cabin")) }.body<RecipeBox>()
+        val item = s.add("2 lemons").single()
+        s.alex.client.post("/boxes/${other.id}/shopping") { setBody(AddShoppingItems(listOf("lemons"))) }
+        val before = s.changes().version
+
+        s.alex.client.patch("/shopping/${item.id}") { setBody(UpdateShoppingItem(aisle = Aisle.PANTRY)) }
+        val moved = s.changes(before).shopping
+        assertEquals(setOf(s.box.id to Aisle.PANTRY, other.id to Aisle.PANTRY), moved.map { it.boxId to it.item.aisle }.toSet())
     }
 
     @Test

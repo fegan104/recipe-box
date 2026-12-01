@@ -22,7 +22,7 @@ import com.frankegan.recipe_box.model.RecipeContent
 import com.frankegan.recipe_box.model.ReorderShoppingItems
 import com.frankegan.recipe_box.model.SessionResponse
 import com.frankegan.recipe_box.model.ShoppingItem
-import com.frankegan.recipe_box.model.SyncData
+import com.frankegan.recipe_box.model.SyncChanges
 import com.frankegan.recipe_box.model.UpdateShoppingItem
 import com.frankegan.recipe_box.model.User
 import io.ktor.client.HttpClient
@@ -133,18 +133,26 @@ class RecipeBoxApi(
     suspend fun clearShopping(boxId: String, onlyChecked: Boolean): List<ShoppingItem> =
         send { delete("boxes/$boxId/shopping") { if (onlyChecked) parameter("checked", "true") } }
 
-    /** Everything the user can see, for the offline copy. */
-    suspend fun sync(): SyncData = send { get("sync") }
+    /** What changed since [since], the version the offline copy has (0 for everything). */
+    suspend fun changes(since: Long): SyncChanges = send { get("changes") { parameter("since", since) } }
 
     /**
-     * Emits whenever anything in the user's boxes changes, and each time it (re)connects,
-     * so the caller can sync. Reconnects by itself if the connection drops.
+     * Emits the server's new version whenever anything in the user's boxes changes, and null each time
+     * it (re)connects, since changes may have been missed meanwhile. Reconnects by itself if the
+     * connection drops.
      */
-    fun changes(): Flow<Unit> = channelFlow {
+    fun events(): Flow<Long?> = channelFlow {
         while (true) {
             try {
-                client.sse("events") {
-                    incoming.collect { event -> if (event.event == "ready" || event.event == "changed") send(Unit) }
+                // The server sends a heartbeat every 25s; without this, Android's 10s read timeout drops the
+                // stream between heartbeats. A minute of silence still means it's dead, so reconnect.
+                client.sse("events", request = { timeout { socketTimeoutMillis = 60_000 } }) {
+                    incoming.collect { event ->
+                        when (event.event) {
+                            "ready" -> send(null)
+                            "changed" -> send(event.data?.toLongOrNull())
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

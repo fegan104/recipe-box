@@ -3,6 +3,8 @@ package com.frankegan.recipe_box.recipes
 import com.frankegan.recipe_box.ApiException
 import com.frankegan.recipe_box.db.BoxMembers
 import com.frankegan.recipe_box.db.Changes
+import com.frankegan.recipe_box.db.Deleted
+import com.frankegan.recipe_box.db.Write
 import com.frankegan.recipe_box.db.RecipeBoxes
 import com.frankegan.recipe_box.db.Recipes
 import com.frankegan.recipe_box.db.query
@@ -56,7 +58,7 @@ class RecipeService(
             .map { it.toBox() }
     }
 
-    suspend fun createBox(userId: UUID, name: String, id: UUID? = null): RecipeBox = changes.record(db) { touch ->
+    suspend fun createBox(userId: UUID, name: String, id: UUID? = null): RecipeBox = changes.record(db) { write ->
         if (id != null && RecipeBoxes.selectAll().where { RecipeBoxes.id eq id }.any()) {
             return@record requireMember(userId, id).toBox()
         }
@@ -66,30 +68,38 @@ class RecipeService(
             it[RecipeBoxes.name] = validBoxName(name)
             it[ownerId] = userId
             it[createdAt] = now
+            it[version] = write.version
         }
         BoxMembers.insert {
             it[BoxMembers.boxId] = boxId
             it[BoxMembers.userId] = userId
             it[joinedAt] = now
+            it[version] = write.version
         }
-        touch(boxId.value)
+        write.touch(boxId.value)
         RecipeBox(boxId.value.toString(), validBoxName(name), userId.toString())
     }
 
-    suspend fun renameBox(userId: UUID, boxId: UUID, name: String): RecipeBox = changes.record(db) { touch ->
+    suspend fun renameBox(userId: UUID, boxId: UUID, name: String): RecipeBox = changes.record(db) { write ->
         requireMember(userId, boxId)
-        touch(boxId)
-        RecipeBoxes.update({ RecipeBoxes.id eq boxId }) { it[RecipeBoxes.name] = validBoxName(name) }
+        write.touch(boxId)
+        RecipeBoxes.update({ RecipeBoxes.id eq boxId }) {
+            it[RecipeBoxes.name] = validBoxName(name)
+            it[version] = write.version
+        }
         RecipeBoxes.selectAll().where { RecipeBoxes.id eq boxId }.single().toBox()
     }
 
-    /** Only the owner can delete a box, so a friend can't wipe out someone's recipes. */
-    suspend fun deleteBox(userId: UUID, boxId: UUID) = changes.record(db) { touch ->
+    /**
+     * Only the owner can delete a box, so a friend can't wipe out someone's recipes. Apps notice the box
+     * is gone when it's missing from what they can see, so nothing needs recording as deleted.
+     */
+    suspend fun deleteBox(userId: UUID, boxId: UUID) = changes.record(db) { write ->
         val box = requireMember(userId, boxId)
         if (box[RecipeBoxes.ownerId].value != userId) {
             throw ApiException(HttpStatusCode.Forbidden, "Only the box's owner can delete it.")
         }
-        touch(boxId)
+        write.touch(boxId)
         RecipeBoxes.deleteWhere { id eq boxId }
     }
 
@@ -137,41 +147,44 @@ class RecipeService(
 
     suspend fun recipe(userId: UUID, recipeId: UUID): Recipe = db.query { requireRecipe(userId, recipeId).toRecipe() }
 
-    suspend fun createRecipe(userId: UUID, boxId: UUID, content: RecipeContent, id: UUID? = null): Recipe = changes.record(db) { touch ->
+    suspend fun createRecipe(userId: UUID, boxId: UUID, content: RecipeContent, id: UUID? = null): Recipe = changes.record(db) { write ->
         existingRecipe(userId, id)?.let { return@record it }
         requireMember(userId, boxId)
-        touch(boxId)
-        insertRecipe(userId, boxId, content.validated(), copiedFrom = null, id)
+        write.touch(boxId)
+        insertRecipe(write, userId, boxId, content.validated(), copiedFrom = null, id)
     }
 
-    suspend fun updateRecipe(userId: UUID, recipeId: UUID, content: RecipeContent): Recipe = changes.record(db) { touch ->
-        touch(requireRecipe(userId, recipeId)[Recipes.boxId].value)
+    suspend fun updateRecipe(userId: UUID, recipeId: UUID, content: RecipeContent): Recipe = changes.record(db) { write ->
+        write.touch(requireRecipe(userId, recipeId)[Recipes.boxId].value)
         Recipes.update({ Recipes.id eq recipeId }) {
             it.setContent(content.validated())
             it[updatedAt] = clock.instant()
+            it[version] = write.version
         }
         Recipes.selectAll().where { Recipes.id eq recipeId }.single().toRecipe()
     }
 
-    suspend fun deleteRecipe(userId: UUID, recipeId: UUID) = changes.record(db) { touch ->
-        touch(requireRecipe(userId, recipeId)[Recipes.boxId].value)
+    suspend fun deleteRecipe(userId: UUID, recipeId: UUID) = changes.record(db) { write ->
+        val boxId = requireRecipe(userId, recipeId)[Recipes.boxId].value
+        write.touch(boxId)
+        write.deleted(Deleted.RECIPE, boxId, listOf(recipeId))
         Recipes.deleteWhere { id eq recipeId }
     }
 
     /** Copies a recipe into another box. The copy is independent: editing one never changes the other. */
-    suspend fun copyRecipe(userId: UUID, recipeId: UUID, toBoxId: UUID, id: UUID? = null): Recipe = changes.record(db) { touch ->
+    suspend fun copyRecipe(userId: UUID, recipeId: UUID, toBoxId: UUID, id: UUID? = null): Recipe = changes.record(db) { write ->
         existingRecipe(userId, id)?.let { return@record it }
         val original = requireRecipe(userId, recipeId).toRecipe()
         requireMember(userId, toBoxId)
-        touch(toBoxId)
-        insertRecipe(userId, toBoxId, original.content, copiedFrom = recipeId, id)
+        write.touch(toBoxId)
+        insertRecipe(write, userId, toBoxId, original.content, copiedFrom = recipeId, id)
     }
 
     /** The recipe with this app-made [id] if it was already created, so creating it again is harmless. */
     private fun JdbcTransaction.existingRecipe(userId: UUID, id: UUID?): Recipe? =
         id?.takeIf { Recipes.selectAll().where { Recipes.id eq it }.any() }?.let { requireRecipe(userId, it).toRecipe() }
 
-    private fun JdbcTransaction.insertRecipe(userId: UUID, boxId: UUID, content: RecipeContent, copiedFrom: UUID?, newId: UUID?): Recipe {
+    private fun JdbcTransaction.insertRecipe(write: Write, userId: UUID, boxId: UUID, content: RecipeContent, copiedFrom: UUID?, newId: UUID?): Recipe {
         val now = clock.instant()
         val id = Recipes.insertAndGetId {
             if (newId != null) it[Recipes.id] = newId
@@ -181,6 +194,7 @@ class RecipeService(
             it[createdBy] = userId
             it[createdAt] = now
             it[updatedAt] = now
+            it[version] = write.version
         }
         return Recipes.selectAll().where { Recipes.id eq id }.single().toRecipe()
     }

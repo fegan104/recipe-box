@@ -134,3 +134,25 @@ data class SyncData(
 /** One box's shopping list, in order. */
 @Serializable
 data class BoxShopping(val boxId: String, val items: List<ShoppingItem>)
+
+/**
+ * What changed since the version an app has (`GET /changes?since=`), for its offline copy.
+ * [version] is what to ask from next time. When [full], this is everything and replaces the
+ * app's copy; otherwise it's merged in: drop any box not in [boxIds] (left, removed or deleted),
+ * save [boxes], [recipes] and [shopping], and delete [deletedRecipes] and [deletedItems].
+ */
+@Serializable
+data class SyncChanges(
+    val version: Long,
+    val full: Boolean,
+    val boxIds: List<String>,
+    val boxes: List<RecipeBox>,
+    val recipes: List<Recipe>,
+    val shopping: List<SyncedShoppingItem>,
+    val deletedRecipes: List<String>,
+    val deletedItems: List<String>,
+)
+
+/** A shopping-list item with its box and its place in that box's list. */
+@Serializable
+data class SyncedShoppingItem(val boxId: String, val position: Int, val item: ShoppingItem)

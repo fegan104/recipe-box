@@ -7,13 +7,14 @@ import com.frankegan.recipe_box.data.local.LocalDatabase
 import com.frankegan.recipe_box.data.local.PendingRow
 import com.frankegan.recipe_box.data.local.RecipeRow
 import com.frankegan.recipe_box.data.local.ShoppingRow
+import com.frankegan.recipe_box.data.local.SyncStateRow
 import com.frankegan.recipe_box.model.Aisle
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
 import com.frankegan.recipe_box.model.RecipeSearchResult
 import com.frankegan.recipe_box.model.ShoppingItem
-import com.frankegan.recipe_box.model.SyncData
+import com.frankegan.recipe_box.model.SyncChanges
 import com.frankegan.recipe_box.model.aisleKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -34,9 +35,9 @@ import kotlin.uuid.Uuid
  * The app's data, offline first. Screens read from the local database, so they never wait
  * on the network, and every change is saved there straight away and queued for the server.
  *
- * Syncing sends the queue in order, then downloads everything and replaces the local copy,
- * but only if nothing new was queued meanwhile: a newer local change always wins on screen,
- * and the next sync brings the server's copy, which by then includes it.
+ * Syncing sends the queue in order, then downloads what changed since the server version the
+ * local copy has and merges it in, but only if nothing new was queued meanwhile: a newer local
+ * change always wins on screen, and the next sync brings the server's copy, which by then includes it.
  */
 class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, private val myId: () -> String?) {
     private val dao = db.dao()
@@ -44,6 +45,10 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     private val requests = Channel<Unit>(Channel.CONFLATED)
     private val problems = MutableSharedFlow<String>(extraBufferCapacity = 8)
     private val downloaded = MutableStateFlow(false)
+    /** Set by [requestSync]: download even if the server hasn't announced anything newer. */
+    private var asked = false
+    /** The newest version the server has announced. */
+    private var announced = 0L
 
     /** Changes the server turned down, to tell the user about. */
     val errors: SharedFlow<String> = problems
@@ -168,6 +173,17 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
 
     /** Asks for a sync soon. Requests made while one is running are folded into one more. */
     fun requestSync() {
+        asked = true
+        requests.trySend(Unit)
+    }
+
+    /**
+     * The server says it's now at [version] (null: it doesn't know, say on reconnecting). Syncs unless the
+     * local copy already has that, which is usual for news of a change made here.
+     */
+    fun heard(version: Long?) {
+        if (version == null) return requestSync()
+        announced = maxOf(announced, version)
         requests.trySend(Unit)
     }
 
@@ -175,8 +191,10 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     suspend fun run() {
         requestSync()
         for (request in requests) {
+            val download = asked
+            asked = false
             try {
-                syncOnce()
+                syncOnce(download)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -190,10 +208,13 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     suspend fun clear() {
         db.clearAllTables()
         downloaded.value = false
+        announced = 0
     }
 
-    private suspend fun syncOnce() {
+    /** Sends the queue, then downloads what changed, if anything was sent, [asked], or announced since. */
+    private suspend fun syncOnce(asked: Boolean) {
         // Send the queue, oldest first. Offline: stop and try again when the connection's back.
+        var sent = false
         while (true) {
             val row = dao.nextPending() ?: break
             try {
@@ -204,30 +225,50 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
                 problems.tryEmit("Couldn't save a change: ${e.message}")
             }
             dao.removePending(row.seq)
+            sent = true
         }
-        val data = try {
-            api.sync()
+        val since = dao.syncedVersion() ?: 0
+        if (!asked && !sent && since >= announced) return
+        val changes = try {
+            api.changes(since)
         } catch (e: ApiException) {
             return
         }
         db.useWriterConnection { connection ->
             connection.immediateTransaction {
-                // A change made while downloading wins; the next sync will bring it back from the server.
-                if (dao.pendingCount() == 0) replaceAll(data)
+                // A change made while downloading wins: keep the old version, so the next sync asks again.
+                if (dao.pendingCount() == 0) {
+                    if (changes.full) replaceAll(changes) else merge(changes)
+                    dao.saveSyncState(SyncStateRow(version = changes.version))
+                }
             }
         }
         if (dao.pendingCount() > 0) requestSync()
         downloaded.value = true
     }
 
-    private suspend fun replaceAll(data: SyncData) {
+    private suspend fun replaceAll(changes: SyncChanges) {
         dao.clearBoxes()
         dao.clearRecipes()
         dao.clearShopping()
-        dao.upsertBoxes(data.boxes.map { it.toRow() })
-        dao.upsertRecipes(data.recipes.map { it.toRow() })
-        dao.upsertShopping(data.shopping.flatMap { list ->
-            list.items.mapIndexed { i, item -> ShoppingRow(item.id, list.boxId, i, item.text, item.checked, item.recipeId, item.aisle.name) }
+        save(changes)
+    }
+
+    private suspend fun merge(changes: SyncChanges) {
+        // Boxes the user left, was removed from, or that were deleted.
+        dao.keepOnlyBoxes(changes.boxIds)
+        dao.keepOnlyRecipesIn(changes.boxIds)
+        dao.keepOnlyShoppingIn(changes.boxIds)
+        save(changes)
+        dao.deleteRecipes(changes.deletedRecipes)
+        dao.deleteShoppingItems(changes.deletedItems)
+    }
+
+    private suspend fun save(changes: SyncChanges) {
+        dao.upsertBoxes(changes.boxes.map { it.toRow() })
+        dao.upsertRecipes(changes.recipes.map { it.toRow() })
+        dao.upsertShopping(changes.shopping.map { (boxId, position, item) ->
+            ShoppingRow(item.id, boxId, position, item.text, item.checked, item.recipeId, item.aisle.name)
         })
     }
 

@@ -20,8 +20,9 @@ a Ktor server with Postgres sits behind them.
 | `POST` | `/auth/logout` | Bearer | Revoke the current session |
 | `GET` | `/me` | Bearer | The signed-in user |
 | `GET` | `/health` | none | Liveness check |
-| `GET` | `/sync` | Bearer | Everything you can see (boxes, recipes, shopping lists), for the app's offline copy |
-| `GET` | `/events` | Bearer | Server-sent events: `changed` whenever anything in your boxes changes |
+| `GET` | `/changes?since=` | Bearer | What changed in your boxes since a version (`0`: everything), for the app's offline copy |
+| `GET` | `/events` | Bearer | Server-sent events: `changed`, with the new version, whenever anything in your boxes changes |
+| `GET` | `/sync` | Bearer | Everything you can see at once (for older apps; newer ones use `/changes`) |
 | `GET` / `POST` | `/boxes` | Bearer | Your boxes / create one (`{"name": …, "id": …}`) |
 | `PUT` / `DELETE` | `/boxes/{id}` | Bearer | Rename (any member) / delete (owner only) |
 | `GET` / `POST` | `/boxes/{id}/recipes` | Bearer | A box's recipes / add one (`?id=` to choose its id) |
@@ -45,13 +46,18 @@ answer. Passkeys belong to the site in `PUBLIC_URL` (`https://recipes.frankegan.
 
 The apps are **offline first**: they keep a copy of everything in a local database (Room; on the web, SQLite in the
 browser's private file storage) and show only that, so nothing waits on the network. Each change is saved there at once
-and queued; syncing sends the queue in order, then downloads `/sync` and replaces the local copy if nothing new was
-queued meanwhile. Things the app creates carry ids it made, and creating something again with the same id returns what's
+and queued; syncing sends the queue in order, then downloads what changed since the version it has and merges it in,
+if nothing new was queued meanwhile. Things the app creates carry ids it made, and creating something again with the same id returns what's
 there, so a resent change never makes a duplicate. If two people change the same thing, the last to reach the server wins.
 
 Change events are kept in the server's memory, so live updates reach everyone only when the server runs as
 **one instance** (Cloud Run `--max-instances=1`, plenty for a family). Apps listen only while they're on screen,
 so an idle phone doesn't keep the server awake.
+
+Every change on the server takes the next number from a one-row `sync_clock` table and stamps the rows it writes
+(a `version` column); deleted recipes and list items are kept in `deletions`. `/changes?since=N` returns what's newer
+than N, every box you joined since in full, and the ids of the boxes you can still see, so the app drops any others.
+Bumping that one row locks it until the change commits, so changes commit in order and none is skipped.
 
 ### Recipe import
 
