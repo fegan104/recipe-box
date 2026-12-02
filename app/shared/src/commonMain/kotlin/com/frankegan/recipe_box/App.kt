@@ -118,11 +118,11 @@ class AppViewModel(
      * changed, until cancelled. The UI calls this only while it's visible, so an idle phone doesn't hold
      * a connection open (and keep the server awake).
      */
-    suspend fun listenForSyncChanges() = api.events().collect(store::heard)
+    suspend fun listenForSyncChanges() = api.events().collect(store::serverChanged)
 
     fun signOut() {
         viewModelScope.launch {
-            runCatching { api.logout() }
+            val _ = runCatching { api.logout() } // Offline or not, signing out here goes ahead.
             forget()
         }
     }

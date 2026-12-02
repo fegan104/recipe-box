@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalWasmJsInterop::class)
-
 package com.frankegan.recipe_box.ui
 
 import androidx.compose.runtime.Composable

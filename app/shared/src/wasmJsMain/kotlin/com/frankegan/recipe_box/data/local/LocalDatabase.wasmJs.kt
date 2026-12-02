@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalWasmJsInterop::class)
-
 package com.frankegan.recipe_box.data.local
 
 import androidx.room3.Room
