@@ -46,8 +46,8 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     private val format = Json { ignoreUnknownKeys = true }
     private val problems = MutableSharedFlow<String>(extraBufferCapacity = 8)
     private val downloadedOnce = MutableStateFlow(false)
-    /** Wakes [run] for another round. Wake-ups while a round is running fold into one more. */
-    private val wakeUps = Channel<Unit>(Channel.CONFLATED)
+    /** Asks [run] for another round. Requests made while a round is running fold into one more. */
+    private val syncRequests = Channel<Unit>(Channel.CONFLATED)
     /** What the next round should do beyond sending the queue; see [NextSync]. */
     private val nextSync = MutableStateFlow(NextSync())
 
@@ -186,12 +186,12 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     // A sync round has two steps:
     //  1. Upload: send every queued change to the server, oldest first.
     //  2. Download: fetch what changed on the server since the version the local copy has, and apply it.
-    // Rounds run one at a time in [run]; anything that wants one just wakes it.
+    // Rounds run one at a time in [run]; anything that wants one sends a sync request.
 
     /** Asks for a sync round soon that downloads even if nothing seems new, e.g. on pull to refresh. */
     fun requestSync() {
         nextSync.update { it.copy(forced = true) }
-        wakeUps.trySend(Unit)
+        syncRequests.trySend(Unit)
     }
 
     /**
@@ -201,13 +201,13 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     fun serverChanged(version: Long?) {
         if (version == null) return requestSync()
         nextSync.update { it.copy(serverVersion = maxOf(it.serverVersion, version)) }
-        wakeUps.trySend(Unit)
+        syncRequests.trySend(Unit)
     }
 
     /** Runs a sync round whenever woken, until cancelled. */
     suspend fun run() {
         requestSync()
-        for (wakeUp in wakeUps) {
+        for (request in syncRequests) {
             // Take this round's reasons, leaving the server version for later rounds to compare against.
             val reasons = nextSync.getAndUpdate { it.copy(forced = false) }
             try {
@@ -215,7 +215,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // Never let one bad round stop syncing; the next wake-up tries again.
+                // Never let one bad round stop syncing; the next request tries again.
                 problems.tryEmit("Couldn't sync: ${e.message}")
             }
         }
@@ -231,7 +231,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     private suspend fun syncOnce(reasons: NextSync) {
         // 1. Upload.
         val upload = sendQueue()
-        if (upload == Upload.OFFLINE) return // The connection coming back wakes us again.
+        if (upload == Upload.OFFLINE) return // The connection coming back sends a request again.
 
         // 2. Download, only if the server may have something we don't:
         //    - the round was forced,
@@ -247,7 +247,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
         }
         if (!applyDownload(changes)) {
             // A change was queued while downloading. Go round again: it gets sent, then we download afresh.
-            wakeUps.trySend(Unit)
+            syncRequests.trySend(Unit)
         }
         downloadedOnce.value = true
     }
@@ -334,7 +334,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
                 pending.forEach { dao.addPending(PendingRow(json = format.encodeToString<Pending>(it))) }
             }
         }
-        wakeUps.trySend(Unit) // Sending it downloads too; see syncOnce.
+        syncRequests.trySend(Unit) // Sending it downloads too; see syncOnce.
     }
 
     private fun newRecipe(boxId: String, content: RecipeContent, copiedFrom: String?): Recipe {

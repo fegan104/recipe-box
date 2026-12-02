@@ -122,7 +122,7 @@ class AppViewModel(
 
     fun signOut() {
         viewModelScope.launch {
-            runCatching { api.logout() }
+            val _ = runCatching { api.logout() } // Offline or not, signing out here goes ahead.
             forget()
         }
     }

@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalWasmJsInterop::class)
-
 package com.frankegan.recipe_box
 
 import com.frankegan.recipe_box.data.SavedString
