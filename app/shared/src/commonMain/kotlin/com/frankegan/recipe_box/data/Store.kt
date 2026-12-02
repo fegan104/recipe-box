@@ -24,7 +24,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -42,19 +44,29 @@ import kotlin.uuid.Uuid
 class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, private val myId: () -> String?) {
     private val dao = db.dao()
     private val format = Json { ignoreUnknownKeys = true }
-    private val requests = Channel<Unit>(Channel.CONFLATED)
     private val problems = MutableSharedFlow<String>(extraBufferCapacity = 8)
-    private val downloaded = MutableStateFlow(false)
-    /** Set by [requestSync]: download even if the server hasn't announced anything newer. */
-    private var asked = false
-    /** The newest version the server has announced. */
-    private var announced = 0L
+    private val downloadedOnce = MutableStateFlow(false)
+    /** Wakes [run] for another round. Wake-ups while a round is running fold into one more. */
+    private val wakeUps = Channel<Unit>(Channel.CONFLATED)
+    /** What the next round should do beyond sending the queue; see [NextSync]. */
+    private val nextSync = MutableStateFlow(NextSync())
+
+    /**
+     * Why the next sync round should download, collected from callers until a round takes it. One value
+     * changed atomically, because callers set it from other threads while [run] reads and resets it.
+     */
+    private data class NextSync(
+        /** Download even if nothing seems new: on starting, on pull to refresh, or when the server can't say what we missed. */
+        val forced: Boolean = false,
+        /** The newest version the server has announced; download if the local copy is older. */
+        val serverVersion: Long = 0,
+    )
 
     /** Changes the server turned down, to tell the user about. */
     val errors: SharedFlow<String> = problems
 
     /** True once this session has downloaded from the server, so an empty list really is empty. */
-    val synced: StateFlow<Boolean> = downloaded
+    val synced: StateFlow<Boolean> = downloadedOnce
 
     /** How many changes haven't reached the server yet. */
     val waiting: Flow<Int> = dao.pendingCountFlow()
@@ -170,35 +182,40 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     }
 
     // Syncing
+    //
+    // A sync round has two steps:
+    //  1. Upload: send every queued change to the server, oldest first.
+    //  2. Download: fetch what changed on the server since the version the local copy has, and apply it.
+    // Rounds run one at a time in [run]; anything that wants one just wakes it.
 
-    /** Asks for a sync soon. Requests made while one is running are folded into one more. */
+    /** Asks for a sync round soon that downloads even if nothing seems new, e.g. on pull to refresh. */
     fun requestSync() {
-        asked = true
-        requests.trySend(Unit)
+        nextSync.update { it.copy(forced = true) }
+        wakeUps.trySend(Unit)
     }
 
     /**
-     * The server says it's now at [version] (null: it doesn't know, say on reconnecting). Syncs unless the
-     * local copy already has that, which is usual for news of a change made here.
+     * The server says it's now at [version], or null if it can't say what we missed (say, on reconnecting).
+     * Downloads unless the local copy already has that version, as it usually does after a change made here.
      */
-    fun heard(version: Long?) {
+    fun serverChanged(version: Long?) {
         if (version == null) return requestSync()
-        announced = maxOf(announced, version)
-        requests.trySend(Unit)
+        nextSync.update { it.copy(serverVersion = maxOf(it.serverVersion, version)) }
+        wakeUps.trySend(Unit)
     }
 
-    /** Syncs whenever asked, until cancelled. */
+    /** Runs a sync round whenever woken, until cancelled. */
     suspend fun run() {
         requestSync()
-        for (request in requests) {
-            val download = asked
-            asked = false
+        for (wakeUp in wakeUps) {
+            // Take this round's reasons, leaving the server version for later rounds to compare against.
+            val reasons = nextSync.getAndUpdate { it.copy(forced = false) }
             try {
-                syncOnce(download)
+                syncOnce(reasons)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // Never let one bad sync stop syncing; the next request tries again.
+                // Never let one bad round stop syncing; the next wake-up tries again.
                 problems.tryEmit("Couldn't sync: ${e.message}")
             }
         }
@@ -207,44 +224,65 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
     /** Forgets everything, e.g. on signing out. */
     suspend fun clear() {
         db.clearAllTables()
-        downloaded.value = false
-        announced = 0
+        downloadedOnce.value = false
+        nextSync.value = NextSync()
     }
 
-    /** Sends the queue, then downloads what changed, if anything was sent, [asked], or announced since. */
-    private suspend fun syncOnce(asked: Boolean) {
-        // Send the queue, oldest first. Offline: stop and try again when the connection's back.
-        var sent = false
-        while (true) {
-            val row = dao.nextPending() ?: break
-            try {
-                send(format.decodeFromString<Pending>(row.json))
-            } catch (e: ApiException) {
-                if (e.offline) return
-                // The server turned it down (say, someone deleted the box meanwhile). Drop it; the download below puts things right.
-                problems.tryEmit("Couldn't save a change: ${e.message}")
-            }
-            dao.removePending(row.seq)
-            sent = true
-        }
-        val since = dao.syncedVersion() ?: 0
-        if (!asked && !sent && since >= announced) return
+    private suspend fun syncOnce(reasons: NextSync) {
+        // 1. Upload.
+        val upload = sendQueue()
+        if (upload == Upload.OFFLINE) return // The connection coming back wakes us again.
+
+        // 2. Download, only if the server may have something we don't:
+        //    - the round was forced,
+        //    - we just sent changes (the server may have added to them, e.g. sorted new items into aisles),
+        //    - or the server announced a version newer than the one we have.
+        val localVersion = dao.syncedVersion() ?: 0
+        val mayHaveNews = reasons.forced || upload == Upload.SENT || reasons.serverVersion > localVersion
+        if (!mayHaveNews) return
         val changes = try {
-            api.changes(since)
+            api.changes(since = localVersion)
         } catch (e: ApiException) {
             return
         }
-        db.useWriterConnection { connection ->
-            connection.immediateTransaction {
-                // A change made while downloading wins: keep the old version, so the next sync asks again.
-                if (dao.pendingCount() == 0) {
-                    if (changes.full) replaceAll(changes) else merge(changes)
-                    dao.saveSyncState(SyncStateRow(version = changes.version))
-                }
-            }
+        if (!applyDownload(changes)) {
+            // A change was queued while downloading. Go round again: it gets sent, then we download afresh.
+            wakeUps.trySend(Unit)
         }
-        if (dao.pendingCount() > 0) requestSync()
-        downloaded.value = true
+        downloadedOnce.value = true
+    }
+
+    private enum class Upload { NOTHING_QUEUED, SENT, OFFLINE }
+
+    /** Sends the queued changes, oldest first, stopping if offline. */
+    private suspend fun sendQueue(): Upload {
+        var result = Upload.NOTHING_QUEUED
+        while (true) {
+            val row = dao.nextPending() ?: return result
+            try {
+                send(format.decodeFromString<Pending>(row.json))
+            } catch (e: ApiException) {
+                if (e.offline) return Upload.OFFLINE
+                // The server turned it down (say, someone deleted the box meanwhile). Drop it; the download puts things right.
+                problems.tryEmit("Couldn't save a change: ${e.message}")
+            }
+            dao.removePending(row.seq)
+            result = Upload.SENT
+        }
+    }
+
+    /**
+     * Applies downloaded [changes] and remembers their version, all in one transaction, unless a change was
+     * queued while downloading: that change must stay on screen, so it skips this download and returns false.
+     */
+    private suspend fun applyDownload(changes: SyncChanges): Boolean = db.useWriterConnection { connection ->
+        connection.immediateTransaction {
+            if (dao.pendingCount() > 0) return@immediateTransaction false
+            // Full: the server couldn't send just the changes (first sync, or our version is one it never reached).
+            if (changes.full) replaceAll(changes) else merge(changes)
+            dao.saveSyncState(SyncStateRow(version = changes.version))
+            true
+        }
     }
 
     private suspend fun replaceAll(changes: SyncChanges) {
@@ -296,7 +334,7 @@ class Store(private val db: LocalDatabase, private val api: RecipeBoxApi, privat
                 pending.forEach { dao.addPending(PendingRow(json = format.encodeToString<Pending>(it))) }
             }
         }
-        requestSync()
+        wakeUps.trySend(Unit) // Sending it downloads too; see syncOnce.
     }
 
     private fun newRecipe(boxId: String, content: RecipeContent, copiedFrom: String?): Recipe {
