@@ -7,7 +7,7 @@ scaling, printing, and a live shared shopping list. Android and web apps share o
 a Ktor server with Postgres sits behind them.
 
 * [`/app/shared`](./app/shared/src) is the app itself (screens, theme, API client), shared by Android and web.
-  Platform bits (sharing, printing, keeping the screen on, browser history) live in `androidMain` and `wasmJsMain`.
+  Platform bits (sharing, printing, picking files, passkey prompts, keeping the screen on, the back button and browser history) live in `androidMain` and `wasmJsMain`.
 * [`/app/androidApp`](./app/androidApp) and [`/app/webApp`](./app/webApp) are the thin Android and web entry points.
 * [`/core`](./core/src) is the data model and recipe scaling, shared by the apps and the server.
 * [`/server`](./server/src/main/kotlin) is the Ktor server; it also serves the web app.
@@ -18,20 +18,18 @@ Every endpoint, how sign-in works, and the limits: [docs/api.md](docs/api.md).
 
 ### Offline and sync
 
-The apps are **offline first**: they keep a copy of everything in a local database (Room; on the web, SQLite in the
-browser's private file storage) and show only that, so nothing waits on the network. Each change is saved there at once
-and queued; syncing sends the queue in order, then downloads what changed since the version it has and merges it in,
-if nothing new was queued meanwhile. Things the app creates carry ids it made, and creating something again with the same id returns what's
-there, so a resent change never makes a duplicate. If two people change the same thing, the last to reach the server wins.
+The apps work **offline first**: screens read only from a local database (Room; on the web, SQLite in the browser's
+private file storage), and each change is saved there at once and queued. Syncing sends the queue, oldest first, then
+downloads what changed since the app's last version and merges it in. If you save something new while it's downloading, it skips
+that download and syncs again with your new change. The app gives everything it creates a unique id (a UUID), so if a change is sent twice, the server recognizes it and doesn't make a copy; when two people
+edit the same thing, the last to reach the server wins.
 
-Change events are kept in the server's memory, so live updates reach everyone only when the server runs as
-**one instance** (Cloud Run `--max-instances=1`, plenty for a family). Apps listen only while they're on screen,
-so an idle phone doesn't keep the server awake.
+Every server change takes the next number from a one-row `sync_clock` table and stamps it on the rows it writes;
+deletions are kept in `deletions`. Taking a number locks that row until the change commits, so none is skipped.
 
-Every change on the server takes the next number from a one-row `sync_clock` table and stamps the rows it writes
-(a `version` column); deleted recipes and list items are kept in `deletions`. `/changes?since=N` returns what's newer
-than N, every box you joined since in full, and the ids of the boxes you can still see, so the app drops any others.
-Bumping that one row locks it until the change commits, so changes commit in order and none is skipped.
+Apps on screen listen to `/events` for new versions. Those events live in the server's memory, so they reach
+everyone only with **one instance**, which is how production runs (Cloud Run max instances: 1). More instances
+would still be safe, just not instant: apps would catch up on their next sync.
 
 ### Recipe import
 
@@ -42,10 +40,12 @@ A link is cleaned (tracking parameters, `www.`, fragments removed), fetched (pub
 and its schema.org Recipe JSON-LD — or, failing that, its main text — is sent to Gemini, which returns
 JSON shaped like `RecipeContent`. Results are cached in `import_cache` under every URL the page was
 reached by, so each page is parsed once. Bump `ImportService.PARSER_VERSION` after changing the prompt
-to have pages re-read. Pasted text goes straight to Gemini and isn't cached.
+to have pages re-read. Pasted text, a PDF, or photos of a recipe's pages (up to 10, 15 MB in all) go straight to
+Gemini and aren't cached.
 
-Tables are created on startup by Exposed (`SchemaUtils.create`). That never alters existing columns,
-so column changes need a migration once there's real data.
+Tables are created on startup by Exposed (`SchemaUtils.create`), which never alters existing columns. Column
+changes go in `DatabaseFactory.createSchema` as statements that are safe to run on every start, like
+`ALTER TABLE … ADD COLUMN IF NOT EXISTS`, which is how the sync `version` columns were added.
 
 ### Running the apps
 
@@ -72,8 +72,8 @@ Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
 
 ### CI
 
-Merges to `main` publish the server image to Artifact Registry and upload the Android app to Play's
-internal testing track. One-time setup (Google Cloud, Play Console, keys): [docs/ci-setup.md](docs/ci-setup.md).
+Merges to `main` publish the server image to Artifact Registry and deploy it to Cloud Run, and upload the
+Android app to Play's internal testing track. One-time setup (Google Cloud, Play Console, keys): [docs/ci-setup.md](docs/ci-setup.md).
 
 ### Printing
 
