@@ -56,12 +56,12 @@ SA="github-publisher@$PROJECT_ID.iam.gserviceaccount.com"
 gcloud artifacts repositories add-iam-policy-binding "$REPO" --location="$REGION" \
   --member="serviceAccount:$SA" --role=roles/artifactregistry.writer
 
-# Trust GitHub's sign-in, but only for this repository.
+# Trust GitHub's sign-in, but only for workflows on this repository's main branch.
 gcloud iam workload-identity-pools create github --location=global --display-name="GitHub"
 gcloud iam workload-identity-pools providers create-oidc github --location=global \
   --workload-identity-pool=github --issuer-uri="https://token.actions.githubusercontent.com" \
   --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
-  --attribute-condition="assertion.repository=='$GITHUB_REPO'"
+  --attribute-condition="assertion.repository=='$GITHUB_REPO' && assertion.ref=='refs/heads/main'"
 gcloud iam service-accounts add-iam-policy-binding "$SA" --role=roles/iam.workloadIdentityUser \
   --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/$GITHUB_REPO"
 
@@ -152,13 +152,13 @@ CI's version codes start at 101 (run number + 100), so they'll always be higher 
    (`play-publisher@…iam.gserviceaccount.com`) → **App permissions** → add Recipe Box →
    allow **Release to testing tracks**. No account-wide permissions are needed.
 
-### 2f. GitHub secrets and variable
+### 2f. GitHub secrets and variables
 
 | Name | Kind | Value |
 | --- | --- | --- |
 | `ANDROID_KEYSTORE_BASE64` | secret | `base64 -i upload.jks \| pbcopy`, then paste |
 | `ANDROID_KEYSTORE_PASSWORD` | secret | the keystore password |
-| `ANDROID_KEY_ALIAS` | secret | `upload` |
+| `ANDROID_KEY_ALIAS` | variable | `upload` (a name, not a secret; as a secret, GitHub would hide every "upload" in the logs) |
 | `ANDROID_KEY_PASSWORD` | secret | the key password (same as the keystore's unless you set a different one) |
 | `PLAY_SERVICE_ACCOUNT_JSON` | secret | the contents of `play-publisher.json`, then delete that file |
 | `RECIPE_BOX_SERVER_URL` | variable | your server's address, ending in `/` |
@@ -168,5 +168,4 @@ CI's version codes start at 101 (run number + 100), so they'll always be higher 
 ## Server URL
 
 Release builds talk to `RECIPE_BOX_SERVER_URL`. Debug builds keep using `http://10.0.2.2:8080/` (your Mac, from the emulator).
-The server isn't deployed yet: the image workflow publishes it, but nothing runs it.
-Until it's on Cloud Run (or anywhere with HTTPS), internal testers' apps will have nothing to connect to.
+Set it to the HTTPS address the server is deployed at (the image workflow deploys it to Cloud Run; see "Deploying from CI").
