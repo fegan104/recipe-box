@@ -1,3 +1,5 @@
+![Recipe Box: your family's recipes, together](img/feature-graphic-1024x500.png)
+
 # Recipe Box
 
 A private recipe box for family and friends: shared boxes of recipes, importing from a link or pasted text,
