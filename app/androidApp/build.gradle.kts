@@ -57,7 +57,9 @@ android {
             val serverUrl = providers.environmentVariable("RECIPE_BOX_SERVER_URL").orElse("https://example.invalid/").get()
             buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
             signingConfigs.findByName("upload")?.let { signingConfig = it }
-            isMinifyEnabled = false
+            // R8 shrinks and optimizes the code, and drops unused resources.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
