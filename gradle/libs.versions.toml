@@ -26,11 +26,14 @@ reorderable = "3.1.0"
 room3 = "3.0.3"
 sqlite = "2.7.1"
 ksp = "2.3.14"
+# Newer than the R8 bundled with AGP, which can't read Kotlin 2.5's metadata. Drop once AGP bundles one that can.
+r8 = "9.5.34"
 webauthn = "2.10.1"
 androidx-credentials = "1.6.0"
 kotlinx-coroutines = "1.11.0"
 
 [libraries]
+r8 = { module = "com.android.tools:r8", version.ref = "r8" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 junit = { module = "junit:junit", version.ref = "junit" }

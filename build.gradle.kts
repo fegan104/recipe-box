@@ -1,3 +1,9 @@
+buildscript {
+    repositories { google() }
+    // R8 newer than AGP's own; see the note in libs.versions.toml.
+    dependencies { classpath(libs.r8) }
+}
+
 plugins {
     // this is necessary to avoid the plugins to be loaded multiple times
     // in each subproject's classloader
