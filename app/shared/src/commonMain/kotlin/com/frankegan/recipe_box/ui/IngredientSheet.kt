@@ -44,10 +44,10 @@ fun IngredientSheet(
     onRemove: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    val start = initial ?: IngredientRow()
-    var item by rememberSaveable(start.key) { mutableStateOf(start.item) }
-    var amount by rememberSaveable(start.key) { mutableStateOf(start.amount) }
-    var unit by rememberSaveable(start.key) { mutableStateOf(start.unit) }
+    // Keyed on the row being edited; a new row's key is only made on save, so typing never resets it.
+    var item by rememberSaveable(initial?.key) { mutableStateOf(initial?.item.orEmpty()) }
+    var amount by rememberSaveable(initial?.key) { mutableStateOf(initial?.amount.orEmpty()) }
+    var unit by rememberSaveable(initial?.key) { mutableStateOf(initial?.unit.orEmpty()) }
     val amountOk = Ingredient(item).withAmount(amount) != null
     val canSave = item.isNotBlank() && amountOk
     val nameFocus = remember { FocusRequester() }
@@ -103,7 +103,7 @@ fun IngredientSheet(
                 }
                 Spacer(Modifier.weight(1f))
                 Button(
-                    onClick = { onSave(start.copy(item = item.trim(), amount = amount.trim(), unit = unit.trim())) },
+                    onClick = { onSave((initial ?: IngredientRow()).copy(item = item.trim(), amount = amount.trim(), unit = unit.trim())) },
                     enabled = canSave,
                     shape = MaterialTheme.shapes.small,
                 ) { Text("Done") }
