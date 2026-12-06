@@ -70,6 +70,10 @@ kotlin {
             // The worker that runs SQLite for the web app; see web-worker/worker.js.
             implementation(npm("@androidx/sqlite-web-worker", file("web-worker")))
         }
+        wasmJsTest.dependencies {
+            // Compose UI tests run in the browser; Android host tests would need Robolectric.
+            implementation(libs.compose.uiTest)
+        }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)
         }
