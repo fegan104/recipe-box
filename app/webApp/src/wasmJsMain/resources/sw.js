@@ -27,7 +27,7 @@ self.addEventListener("fetch", (event) => {
 function isAppFile(request, url) {
   return request.mode === "navigate" ||
     url.pathname.startsWith("/composeResources/") ||
-    /\.(js|wasm|css|svg|html)$/.test(url.pathname);
+    /\.(js|wasm|css|svg|html|png|webmanifest)$/.test(url.pathname);
 }
 
 async function fromCopy(request) {

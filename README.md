@@ -33,7 +33,8 @@ would still be safe, just not instant: apps would catch up on their next sync.
 
 On the web, a service worker ([`sw.js`](./app/webApp/src/wasmJsMain/resources/sw.js)) keeps a copy of the page,
 scripts and Wasm, so the app opens at once even while the server is asleep or the device is offline. It checks for a
-new version in the background, so after a deploy the second visit shows it.
+new version in the background, so after a deploy the second visit shows it. A web app manifest lets people install it,
+with its own icon and window.
 
 ### Recipe import
 
