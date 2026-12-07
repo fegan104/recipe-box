@@ -30,9 +30,9 @@
         </svg>
     </div>
     <script type="application/javascript" src="webApp.js"></script>
-    <!-- Keeps a copy of the app so it opens at once, even offline. See sw.js. -->
+    <!-- Keeps a copy of the app so it opens at once, even offline. See service-worker.js. -->
     <script>
-        if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+        if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js");
     </script>
 </body>
 </html>
