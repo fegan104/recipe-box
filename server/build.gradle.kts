@@ -1,3 +1,4 @@
+import java.time.Instant
 plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.ktor)
@@ -56,5 +57,14 @@ ktor {
         jreVersion.set(JavaVersion.VERSION_21)
         localImageName.set("recipe-box-server")
         imageTag.set(providers.environmentVariable("IMAGE_TAG").orElse("local"))
+    }
+}
+
+// Jib dates every file 1970 by default. The server sends that as Last-Modified, so a browser
+// asking "changed since 1970?" would hear no, forever, and keep an old index.html. Date the
+// files with the build instead, so each deploy counts as a change.
+jib {
+    container {
+        filesModificationTime.set(Instant.now().toString())
     }
 }

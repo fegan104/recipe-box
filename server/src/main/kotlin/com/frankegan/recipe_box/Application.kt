@@ -58,7 +58,6 @@ import io.ktor.server.response.respondText
 import io.ktor.server.request.path
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
-import io.ktor.util.date.GMTDate
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -166,15 +165,10 @@ fun Application.module(
     routing {
         get("/health") { call.respondText("ok") }
         // The web app: index.html at /, plus its scripts, Wasm and resources.
-        val started = GMTDate()
         staticResources("/", "web") {
             contentType { url -> if (url.path.endsWith(".wasm")) ContentType("application", "wasm") else null }
             // With an ETag, a browser or CDN can ask "has this changed?" and get a cheap 304 back.
             etag(ETagProvider.StrongSha256)
-            // Files in the jar have no real modification time (it reads as 1970), which would tell
-            // browsers their old copy is current forever. They only change with a deploy, which
-            // starts a new server, so the start time is right.
-            lastModified { started }
             modify { url, call -> call.response.header(HttpHeaders.CacheControl, webCacheControl(url.path)) }
         }
         assetLinks(signIn)
