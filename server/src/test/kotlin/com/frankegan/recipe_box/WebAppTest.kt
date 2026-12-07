@@ -9,6 +9,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.http.fromHttpToGmtDate
+import io.ktor.util.date.GMTDate
+import io.ktor.util.date.truncateToSeconds
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,6 +60,32 @@ class WebAppTest {
             assertEquals("public, no-cache", first.headers[HttpHeaders.CacheControl])
             val etag = assertNotNull(first.headers[HttpHeaders.ETag], "gzip=$gzip")
             assertEquals(HttpStatusCode.NotModified, fetch("/webApp.js", gzip = gzip, etag = etag).status, "gzip=$gzip")
+        }
+    }
+
+    @Test
+    fun thePageAnswers304OnlyWhenUnchanged() = webTest {
+        val etag = assertNotNull(fetch("/").headers[HttpHeaders.ETag])
+        assertEquals(HttpStatusCode.NotModified, fetch("/", etag = etag).status)
+        assertEquals(HttpStatusCode.OK, fetch("/", etag = "\"an-older-build\"").status)
+    }
+
+    /**
+     * Files packed into the server's jar have no real modification time (it reads as 1970). Saying
+     * so would tell browsers their old copy is still current, forever; the server's start time doesn't.
+     */
+    @Test
+    fun oldCopiesAreReplacedAfterADeploy() {
+        val beforeStart = GMTDate().truncateToSeconds()
+        webTest {
+        for (path in listOf("/", "/webApp.js")) {
+            val old = client.get(path) { header(HttpHeaders.IfModifiedSince, "Thu, 01 Jan 1970 00:00:01 GMT") }
+            assertEquals(HttpStatusCode.OK, old.status, path)
+            val lastModified = assertNotNull(old.headers[HttpHeaders.LastModified], path)
+            assertTrue(lastModified.fromHttpToGmtDate() >= beforeStart, "$path: $lastModified")
+            val current = client.get(path) { header(HttpHeaders.IfModifiedSince, lastModified) }
+            assertEquals(HttpStatusCode.NotModified, current.status, path)
+        }
         }
     }
 
