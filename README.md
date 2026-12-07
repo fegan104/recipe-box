@@ -31,6 +31,10 @@ Apps on screen listen to `/events` for new versions. Those events live in the se
 everyone only with **one instance**, which is how production runs (Cloud Run max instances: 1). More instances
 would still be safe, just not instant: apps would catch up on their next sync.
 
+On the web, a service worker ([`sw.js`](./app/webApp/src/wasmJsMain/resources/sw.js)) keeps a copy of the page,
+scripts and Wasm, so the app opens at once even while the server is asleep or the device is offline. It checks for a
+new version in the background, so after a deploy the second visit shows it.
+
 ### Recipe import
 
 Set `GEMINI_API_KEY` in `.env` (and optionally `GEMINI_MODEL`, default `gemini-3.5-flash-lite`).

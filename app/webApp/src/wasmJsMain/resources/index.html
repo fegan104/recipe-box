@@ -27,5 +27,9 @@
         </svg>
     </div>
     <script type="application/javascript" src="webApp.js"></script>
+    <!-- Keeps a copy of the app so it opens at once, even offline. See sw.js. -->
+    <script>
+        if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+    </script>
 </body>
 </html>
