@@ -9,6 +9,9 @@
     <meta name="theme-color" content="#F6F1E7" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#1E1B18" media="(prefers-color-scheme: dark)">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <!-- Lets people install the app, with its own icon and window. -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link type="text/css" rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -27,5 +30,9 @@
         </svg>
     </div>
     <script type="application/javascript" src="webApp.js"></script>
+    <!-- Keeps a copy of the app so it opens at once, even offline. See service-worker.js. -->
+    <script>
+        if ("serviceWorker" in navigator) navigator.serviceWorker.register("service-worker.js");
+    </script>
 </body>
 </html>
