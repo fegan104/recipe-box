@@ -67,7 +67,8 @@ fun SearchScreen(store: Store, box: RecipeBox?, onOpenRecipe: (Recipe) -> Unit, 
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).readableWidth(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        val inset = readableInset()
+        LazyColumn(Modifier.padding(padding).fillMaxWidth(), contentPadding = PaddingValues(start = inset, end = inset, bottom = 32.dp)) {
             item {
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     KitchenTextField(

@@ -117,12 +117,13 @@ fun ShoppingScreen(store: Store, box: RecipeBox, onBack: () -> Unit) {
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         val list = items
+        val inset = readableInset()
         when {
             list == null -> Box(Modifier.fillMaxSize().padding(padding))
             else -> LazyColumn(
-                Modifier.padding(padding).readableWidth(),
+                Modifier.padding(padding).fillMaxWidth(),
                 state = listState,
-                contentPadding = PaddingValues(bottom = 32.dp),
+                contentPadding = PaddingValues(start = inset, end = inset, bottom = 32.dp),
             ) {
                 item(key = "add") {
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

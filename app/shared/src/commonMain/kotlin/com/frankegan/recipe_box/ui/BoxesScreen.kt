@@ -99,10 +99,11 @@ fun BoxesScreen(api: RecipeBoxApi, store: Store, user: User, onOpen: (RecipeBox)
     ) { padding ->
         Loaded(boxes, Modifier.padding(padding)) { list ->
             // Boxes sit on the counter like recipe tins, each in its own color.
+            val inset = readableInset(max = 1100.dp)
             LazyVerticalGrid(
-                modifier = Modifier.readableWidth(max = 1100.dp),
+                modifier = Modifier.fillMaxWidth(),
                 columns = GridCells.Adaptive(150.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(start = 16.dp + inset, end = 16.dp + inset, top = padding.calculateTopPadding() + 8.dp, bottom = 96.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
