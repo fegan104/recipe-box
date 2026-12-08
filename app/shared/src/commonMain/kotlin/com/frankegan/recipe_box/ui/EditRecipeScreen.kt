@@ -106,9 +106,10 @@ fun EditRecipeScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
+        val inset = readableInset()
         LazyColumn(
-            Modifier.padding(padding).imePadding().readableWidth(),
-            contentPadding = PaddingValues(16.dp),
+            Modifier.padding(padding).imePadding().fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp + inset, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item { Field("Title", form.title) { form = form.copy(title = it) } }

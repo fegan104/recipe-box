@@ -2,9 +2,6 @@ package com.frankegan.recipe_box.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -128,9 +125,18 @@ fun ConfirmDialog(title: String, message: String, confirm: String, onConfirm: ()
     )
 }
 
-/** Keeps text-heavy screens a comfortable reading width on big screens, centered. Phones are unaffected. */
-fun Modifier.readableWidth(max: androidx.compose.ui.unit.Dp = 720.dp): Modifier =
-    fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = max)
+/**
+ * How far to inset a list's content on each side so it stays a comfortable reading width
+ * ([max]) on big screens, centered. Phones get 0. Use it as the list's contentPadding, so
+ * the list itself stays full width and scrolls wherever the pointer is.
+ */
+@Composable
+fun readableInset(max: androidx.compose.ui.unit.Dp = 720.dp): androidx.compose.ui.unit.Dp {
+    val width = with(androidx.compose.ui.platform.LocalDensity.current) {
+        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp()
+    }
+    return ((width - max) / 2).coerceAtLeast(0.dp)
+}
 
 /** Tells the user, in [snackbar], about changes the server turned down when syncing. */
 @Composable

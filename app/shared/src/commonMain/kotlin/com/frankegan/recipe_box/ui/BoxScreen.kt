@@ -110,7 +110,8 @@ fun BoxScreen(
                 EmptyBox(Modifier.padding(padding), onAdd = { adding = true })
                 return@Loaded
             }
-            LazyColumn(Modifier.readableWidth(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 96.dp)) {
+            val inset = readableInset()
+            LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = inset, end = inset, top = padding.calculateTopPadding(), bottom = 96.dp)) {
                 item { Box(Modifier.fillMaxWidth().height(6.dp).background(accentFor(box.id))) }
                 items(list, key = { it.id }) { recipe ->
                     RecipeCardRow(recipe, onClick = { onOpenRecipe(recipe) })
