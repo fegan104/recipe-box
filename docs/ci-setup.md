@@ -50,6 +50,11 @@ gcloud services enable artifactregistry.googleapis.com iamcredentials.googleapis
 # A Docker repository for the image.
 gcloud artifacts repositories create "$REPO" --repository-format=docker --location="$REGION"
 
+# Keep only the 5 newest images (the one running, plus a few to roll back to). Every deploy
+# pushes a new ~50 MB of layers, so without this the repository grows past the free 0.5 GB.
+gcloud artifacts repositories set-cleanup-policies "$REPO" --location="$REGION" \
+  --policy=docs/registry-cleanup-policy.json --no-dry-run
+
 # A service account that can only push to that repository.
 gcloud iam service-accounts create github-publisher --display-name="GitHub Actions publisher"
 SA="github-publisher@$PROJECT_ID.iam.gserviceaccount.com"
