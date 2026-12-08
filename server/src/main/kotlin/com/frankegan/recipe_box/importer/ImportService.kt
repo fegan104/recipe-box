@@ -31,7 +31,7 @@ class ImportService(
 ) {
     companion object {
         /** Bump when the prompt or schema changes so cached drafts are parsed again. */
-        const val PARSER_VERSION = 3
+        const val PARSER_VERSION = 4
         private const val MAX_TEXT = 30_000
         private const val PDF = "application/pdf"
         private val PHOTO_TYPES = setOf("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")

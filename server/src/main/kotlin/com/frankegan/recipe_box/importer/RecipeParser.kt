@@ -135,6 +135,12 @@ class GeminiRecipeParser(
               unit uses the short form for measures (tsp, tbsp, cup, oz, lb, g, kg, ml, l) and a
               singular word for anything else (clove, can, pinch, slice), or null when there is none
               (as in "3 eggs"). item is everything else, including notes like ", finely chopped".
+              A count followed by a size is a count of packages or pieces, never an amount of the size:
+              "1 28-oz. can crushed tomatoes" is quantity 1, unit can, item "crushed tomatoes (28 oz)";
+              "2 15.5-oz. cans white beans, rinsed" is quantity 2, unit can, item "white beans (15.5 oz), rinsed";
+              "1 14- ounce Canned Tomatoes" is quantity 1, unit can, item "Canned Tomatoes (14 oz)";
+              "1 5-oz. package baby spinach" is quantity 1, unit package, item "baby spinach (5 oz)";
+              "1 12" sub roll" is quantity 1, unit null, item "12-inch sub roll".
               Lines without an amount ("salt to taste") have a null quantity and unit and keep the whole line in item.
             - steps: each step as plain sentences, without numbers or headings. Leave out filler
               like "Gather all ingredients." that isn't an actual instruction.

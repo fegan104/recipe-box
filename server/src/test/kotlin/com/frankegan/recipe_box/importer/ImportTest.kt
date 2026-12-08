@@ -13,6 +13,8 @@ import com.frankegan.recipe_box.model.Ingredient
 import com.frankegan.recipe_box.model.Recipe
 import com.frankegan.recipe_box.model.RecipeBox
 import com.frankegan.recipe_box.model.RecipeContent
+import com.frankegan.recipe_box.model.displayText
+import com.frankegan.recipe_box.model.scaledBy
 import com.frankegan.recipe_box.module
 import com.frankegan.recipe_box.signUp
 import io.ktor.client.call.body
@@ -28,6 +30,20 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import io.ktor.http.ContentType
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 class ImportTest {
     private val pancakes = RecipeContent("Pancakes", servings = 4, ingredients = listOf(Ingredient("flour", 1.5, unit = "cup")))
@@ -214,6 +230,54 @@ class ImportTest {
     fun onlyMembersCanImportIntoABox() = importTest { s ->
         assertEquals(HttpStatusCode.NotFound, s.sam.import(s.box, "https://blog.example/pancakes").status)
         assertEquals(emptyList(), s.web.fetched)
+    }
+
+    /**
+     * The Gemini parser against a stand-in for Gemini: the prompt says how to read package sizes
+     * ("1 28-oz. can"), and the answer comes back as a count of cans with the size kept in the item.
+     */
+    @Test
+    fun geminiParserReadsPackageSizesAsACountOfPackages() = testApplication {
+        val beans = RecipeContent(
+            "Weeknight Beans on Toast", servings = 4,
+            ingredients = listOf(
+                Ingredient("crushed tomatoes (28 oz)", 1.0, unit = "can"),
+                Ingredient("white beans (15.5 oz), rinsed", 2.0, unit = "can"),
+                Ingredient("baby spinach (5 oz), coarsely chopped", 1.0, unit = "package"),
+                Ingredient("Canned Tomatoes (14 oz)", 1.0, unit = "can"),
+            ),
+        )
+        var request = ""
+        externalServices {
+            hosts("https://generativelanguage.googleapis.com") {
+                routing {
+                    post("{...}") {
+                        request = call.receiveText()
+                        val answer = buildJsonObject {
+                            putJsonArray("candidates") {
+                                add(buildJsonObject {
+                                    putJsonObject("content") {
+                                        putJsonArray("parts") { add(buildJsonObject { put("text", Json.encodeToString(beans)) }) }
+                                    }
+                                })
+                            }
+                        }
+                        call.respondText(answer.toString(), ContentType.Application.Json)
+                    }
+                }
+            }
+        }
+        val client = createClient { install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) } }
+        val lines = "1 28-oz. can crushed tomatoes\n2 15.5-oz. cans white beans, rinsed\n1 14- ounce Canned Tomatoes"
+        val draft = GeminiRecipeParser("test-key", "test-model", client).parse(lines)
+        assertEquals(beans, draft)
+        // A cook sees cans, and doubling the recipe doubles the cans, not the ounces.
+        assertEquals("1 can crushed tomatoes (28 oz)", draft.ingredients[0].displayText())
+        assertEquals("2 cans crushed tomatoes (28 oz)", draft.ingredients[0].scaledBy(2.0).displayText())
+        for (example in listOf("1 28-oz. can crushed tomatoes", "1 14- ounce Canned Tomatoes", "crushed tomatoes (28 oz)")) {
+            assertTrue(example in request, "The prompt should show how to read \"$example\"")
+        }
+        assertTrue(lines.replace("\n", "\\n") in request)
     }
 
     @Test
